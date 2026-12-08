@@ -65,7 +65,7 @@ def view(obs, env, *, include_objects=False):
 
 
 def restore(root):
-    run = json.loads((root/"episode.json").read_text())
+    run = json.loads((root/"episode.json").read_text(encoding="utf-8"))
     env = FullyObsWrapper(gym.make(run["game"]))
     obs,_ = env.reset(seed=run["seed"])
     for item in run["steps"]:
@@ -401,7 +401,7 @@ def observe(root):
 def reconcile_pending(root, intent):
     # Under the runtime lock an unchanged, complete journal proves no durable native step occurred.
     path = root / "episode.json"
-    run = json.loads(path.read_text())
+    run = json.loads(path.read_text(encoding="utf-8"))
     if run["name"] != intent["session"] or str(len(run["steps"])) != intent["revision"]:
         return None
     if any(step["id"] == intent["id"] for step in run["steps"]):

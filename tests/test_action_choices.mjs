@@ -61,6 +61,12 @@ done
     assert.equal(echoed.details.status, 'accepted');
     assert.equal(JSON.parse(readFileSync(dispatched, 'utf8')).action, 'review:park');
 
+    writeFileSync(clock, JSON.stringify({ run_id: '0'.repeat(32), observation: { ...view, pending, actions: controls } }));
+    hooks.get('before_agent_start')();
+    const both = await schedule.execute('both-fields', { action: 'review:cancel', choice: 2 });
+    assert.equal(both.details.status, 'accepted', 'an ID and number naming the same candidate agree');
+    assert.equal(JSON.parse(readFileSync(dispatched, 'utf8')).action, 'review:cancel');
+
     const redirect = { id: 'review:drive_to:place:小首尔', description: '用当前车前往小首尔并停稳' };
     const redirection = { ...view, goal: '改去小首尔并停稳', pending, actions: [...controls, redirect],
       catalogs: { places: { revision: 'v1', entries: [{ id: redirect.id, name: '小首尔' }] } } };

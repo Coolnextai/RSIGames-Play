@@ -3,12 +3,13 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import os
-import selectors
+import queue
 import subprocess
 import threading
 import time
+import zlib
 
-from environment import write_json
+from environment import child_environment, write_json
 
 
 @dataclass(frozen=True)
@@ -22,9 +23,10 @@ class Sample:
 class WorldFeed:
     def __init__(self, home, env, stop, adapter_source, period=.25):
         self.home = home
-        self.env = {key: env[key] for key in ("GAMEAGENT_ROOT", "GAMEAGENT_ADAPTER", "PATH") if key in env}
+        self.env = child_environment(env, ("GAMEAGENT_ROOT", "GAMEAGENT_ADAPTER"))
         self.command = [env["GAMEAGENT_PYTHON"], str(Path(__file__).with_name("environment.py")), "--observe-stream"]
         self.reader = None
+        self.reader_output = None
         self.adapter_source = Path(adapter_source)
         self.reader_generation = None
         self.period = period
@@ -43,35 +45,55 @@ class WorldFeed:
                 reader.kill()
             reader.wait()
             reader.stdin.close()
-            reader.stdout.close()
+
+    def _start_reader(self, generation):
+        reader = subprocess.Popen(self.command, env=self.env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+        output = queue.Queue()
+
+        # Windows cannot select() on pipes, so a thread forwards the reader's output. It owns stdout.
+        def forward():
+            try:
+                while block := os.read(reader.stdout.fileno(), 65536):
+                    output.put(block)
+            except OSError:
+                pass
+            finally:
+                output.put(b"")
+                reader.stdout.close()
+
+        threading.Thread(target=forward, name="world-feed-reader", daemon=True).start()
+        self.reader, self.reader_output, self.reader_generation = reader, output, generation
+
+    def _adapter_generation(self):
+        stat = self.adapter_source.stat()
+        # Coarse file timestamps can miss a quick edit, so the content checksum is part of the identity.
+        return stat.st_ino, stat.st_mtime_ns, stat.st_size, zlib.crc32(self.adapter_source.read_bytes())
 
     def _read_view(self):
-        stat = self.adapter_source.stat()
-        generation = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        generation = self._adapter_generation()
         if self.reader is not None and generation != self.reader_generation:
             self._close_reader()
         if self.reader is None:
-            self.reader = subprocess.Popen(self.command, env=self.env, stdin=subprocess.PIPE,
-                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-            self.reader_generation = generation
+            self._start_reader(generation)
         self.reader.stdin.write(b"observe\n")
         line = bytearray()
         deadline = time.monotonic() + 7
-        with selectors.DefaultSelector() as selector:
-            selector.register(self.reader.stdout, selectors.EVENT_READ)
-            while not self.closed.is_set() and not self.stop.is_set():
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("game observation timed out")
-                if not selector.select(.1):
-                    continue
-                block = os.read(self.reader.stdout.fileno(), 65536)
-                if not block:
-                    raise OSError("game observation process exited")
-                line.extend(block)
-                if len(line) > 512_000:
-                    raise ValueError("game observation exceeds tool payload limit")
-                if line.endswith(b"\n"):
-                    return json.loads(line)
+        while not self.closed.is_set() and not self.stop.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("game observation timed out")
+            try:
+                block = self.reader_output.get(timeout=min(.1, remaining))
+            except queue.Empty:
+                continue
+            if not block:
+                raise OSError("game observation process exited")
+            line.extend(block)
+            if len(line) > 512_000:
+                raise ValueError("game observation exceeds tool payload limit")
+            if line.endswith(b"\n"):
+                return json.loads(line)
         raise InterruptedError()
 
     def _sample(self):

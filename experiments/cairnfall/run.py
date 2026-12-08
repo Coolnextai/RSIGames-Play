@@ -6,9 +6,8 @@ replay (re-run a finished game's recorded inputs) and trial (paired replay with 
 """
 import argparse
 from collections import Counter, deque
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
-import fcntl
 import json
 import math
 import os
@@ -29,6 +28,7 @@ from discover import formal_build
 
 sys.path.insert(0, str(ROOT / "runtime"))
 from environment import adapter_for, exchange, write_json
+from file_lock import exclusive_lock
 
 ROSTER = ("morok", "vosk", "ghaer", "korvath", "selene", "thalos", "nirrak", "umbra", "kaelum", "zheryx")
 MODEL = "deepseek-flash"
@@ -57,9 +57,9 @@ def append(path, row):
 
 @contextmanager
 def exclusive(path):
-    with path.open("a") as file:
+    with ExitStack() as stack:
         try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stack.enter_context(exclusive_lock(path, blocking=False))
         except BlockingIOError:
             raise RuntimeError("Another runner holds this experiment lock") from None
         yield

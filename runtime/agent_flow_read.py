@@ -12,7 +12,7 @@ DB=ROOT/'events.sqlite3'
 
 def _error():
  try:
-  d=json.loads((ROOT/'error.json').read_text());return {'at':d.get('at'),'message':'记录写入失败，请检查服务器日志'}
+  d=json.loads((ROOT/'error.json').read_text(encoding='utf-8'));return {'at':d.get('at'),'message':'记录写入失败，请检查服务器日志'}
  except (OSError,ValueError,TypeError):return None
 
 def _public(value):

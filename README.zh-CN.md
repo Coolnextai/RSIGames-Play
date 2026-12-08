@@ -55,7 +55,7 @@ py -3.12 -m venv .venv
 
 ### 让模型玩一局
 
-在 macOS 或 Linux 上运行需要 Node.js 24+ 和 DeepSeek 密钥。默认模型为 `deepseek-flash`。 实时运行器使用 POSIX 文件锁。Windows 用户可在 WSL 的 Linux 环境中按下列命令运行。上面的原生 PowerShell 命令用于离线回放。
+运行需要 Node.js 24+ 和 DeepSeek 密钥。默认模型为 `deepseek-flash`。实时运行器支持 macOS、Linux 和 Windows 原生环境。
 
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
@@ -63,9 +63,24 @@ export DEEPSEEK_API_KEY='你的密钥'
 .venv/bin/python run.py --adapter sandbox --fresh
 ```
 
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd runtime; npm ci --ignore-scripts --no-audit --no-fund; cd ..
+$env:DEEPSEEK_API_KEY = '你的密钥'
+.\.venv\Scripts\python.exe run.py --adapter sandbox --fresh
+```
+
+按 Ctrl+C 停止。
+
+</details>
+
 另开终端运行 `.venv/bin/python monitor.py`，查看每轮观察、动作和回执。其他支持流式 Chat Completions 和工具调用的服务可通过 `GAMEAGENT_API_KEY`、`GAMEAGENT_MODEL_URL`、`GAMEAGENT_MODEL` 配置。
 
-`GAMEAGENT_MODEL_CONTEXT_WINDOW` 以 token 为单位，默认 `131072`。请填模型服务实际提供的上下文大小，并在服务端单独配置容量。`GAMEAGENT_MODEL_TIMEOUT_MS` 以毫秒为单位，默认 `12000`，用于等待模型响应和流式输出期间的活动。两项均接受正整数。
+`GAMEAGENT_MODEL_CONTEXT_WINDOW` 以 token 为单位，默认 `131072`。请填模型服务实际提供的上下文大小，并在服务端单独配置容量。`GAMEAGENT_MODEL_TIMEOUT_MS` 以毫秒为单位，默认 `12000`，用于等待模型响应和流式输出期间的活动。`GAMEAGENT_MODEL_MAX_TOKENS` 限制每次模型回复的 token 数，默认 `1024`。三项均接受正整数。
+
+慢思考模型单轮可能需要 15–40 秒，建议调高超时和回复上限，例如 `GAMEAGENT_MODEL_TIMEOUT_MS=90000`、`GAMEAGENT_MODEL_MAX_TOKENS=4096`。适配器的 `valid_for` 也应长于模型单轮耗时，否则决策会被游戏以 `observation_changed` 拒收。`GAMEAGENT_INTERVAL`（秒）用于定期复核没有变化的局面；不设置时，决策被拒收后仍会自动复查，间隔从 15 秒起逐次加倍，最长 5 分钟。
 
 ## 马力欧实时整关评测
 
