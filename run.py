@@ -16,6 +16,19 @@ from environment import adapter_for, inside, write_json
 from persistent_gameagent import serve
 
 
+def positive_env_int(parser, name, default):
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        parser.error(f"{name} 必须是正整数")
+    if value <= 0:
+        parser.error(f"{name} 必须是正整数")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", default=os.getenv("GAMEAGENT_ADAPTER", "sandbox"))
@@ -23,6 +36,8 @@ def main():
     parser.add_argument("--fresh", action="store_true",
                         help="Start a new bundled example under local/ (sandbox, taxi, doorworld)")
     args = parser.parse_args()
+    context_window = positive_env_int(parser, "GAMEAGENT_MODEL_CONTEXT_WINDOW", 131_072)
+    model_timeout_ms = positive_env_int(parser, "GAMEAGENT_MODEL_TIMEOUT_MS", 12_000)
     home = inside(PROJECT, os.getenv("GAMEAGENT_HOME", PROJECT / "data"))
     if not args.fresh:
         state = inside(PROJECT, os.getenv("GAMEAGENT_ROOT", PROJECT / "state"))
@@ -67,12 +82,11 @@ def main():
         provider = {"baseUrl": base_url,
                     "api": "openai-completions", "apiKey": "$GAMEAGENT_API_KEY",
                     "models": [{"id": model, "name": model, "input": ["text"], "reasoning": urlsplit(base_url).hostname == "api.deepseek.com",
-                                "contextWindow": 131072, "maxTokens": 1024}]}
+                                "contextWindow": context_window, "maxTokens": 1024}]}
         write_json(config / "models.json", {"providers": {"gameagent": provider}})
         settings_file = config / "settings.json"
         settings = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
         # Bound both the wait for headers and silence after a streaming response starts.
-        model_timeout_ms = 12_000
         settings["httpIdleTimeoutMs"] = model_timeout_ms
         retry = settings.setdefault("retry", {})
         retry["enabled"] = False

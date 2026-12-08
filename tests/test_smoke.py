@@ -40,7 +40,7 @@ class Model(BaseHTTPRequestHandler):
 
 
 class Smoke(unittest.TestCase):
-    def run_worker(self, tool=None, alternative=False, continuous=False, fresh=False):
+    def run_worker(self, tool=None, alternative=False, continuous=False, fresh=False, model_limits=None):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp) / "project"
             project.mkdir()
@@ -84,6 +84,12 @@ class Smoke(unittest.TestCase):
                        GAMEAGENT_HOME=str(project / "data"), GAMEAGENT_ROOT=str(state),
                        GAMEAGENT_ADAPTER="sandbox", GAMEAGENT_INTERVAL="30" if continuous else "1",
                        PYTHONDONTWRITEBYTECODE="1")
+            env.pop("GAMEAGENT_MODEL_CONTEXT_WINDOW", None)
+            env.pop("GAMEAGENT_MODEL_TIMEOUT_MS", None)
+            if model_limits is not None:
+                context_window, timeout_ms = model_limits
+                env.update(GAMEAGENT_MODEL_CONTEXT_WINDOW=str(context_window),
+                           GAMEAGENT_MODEL_TIMEOUT_MS=str(timeout_ms))
             try:
                 if continuous:
                     worker = subprocess.Popen(args, cwd=project, env=env)
@@ -119,6 +125,13 @@ class Smoke(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, (proc.stderr, status_path.read_text() if status_path.exists() else ""))
             status = json.loads(status_path.read_text())
             self.assertEqual(status["status"], "reviewed")
+            config = project / "data/config"
+            model = json.loads((config / "models.json").read_text())["providers"]["gameagent"]["models"][0]
+            settings = json.loads((config / "settings.json").read_text())
+            expected_context, expected_timeout = model_limits or (131_072, 12_000)
+            self.assertEqual(model["contextWindow"], expected_context)
+            self.assertEqual(settings["httpIdleTimeoutMs"], expected_timeout)
+            self.assertEqual(settings["retry"]["provider"]["timeoutMs"], expected_timeout)
             payload = server.payloads[0]
             self.assertIn("游戏快照", json.dumps(payload["messages"], ensure_ascii=False))
             self.assertEqual({t["function"]["name"] for t in payload["tools"]}, {"game_schedule", "game_observe"})
@@ -167,6 +180,20 @@ class Smoke(unittest.TestCase):
 
     def test_action(self):
         self.run_worker("game_schedule")
+
+    def test_model_limits_override_defaults(self):
+        self.run_worker("game_schedule", model_limits=(8192, 120_000))
+
+    def test_invalid_model_limits(self):
+        arguments = (("GAMEAGENT_MODEL_CONTEXT_WINDOW", "0"), ("GAMEAGENT_MODEL_TIMEOUT_MS", "12s"))
+        for name, value in arguments:
+            with self.subTest(name=name, value=value):
+                env = dict(os.environ, GAMEAGENT_MODEL_CONTEXT_WINDOW="8192", GAMEAGENT_MODEL_TIMEOUT_MS="12000")
+                env[name] = value
+                proc = subprocess.run([sys.executable, "run.py", "--once"], cwd=PROJECT, env=env,
+                                      capture_output=True, text=True, timeout=5)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(f"{name} 必须是正整数", proc.stderr)
 
     def test_replace_adapter_without_core_changes(self):
         self.run_worker("game_schedule", alternative=True)

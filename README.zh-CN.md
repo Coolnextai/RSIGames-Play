@@ -65,6 +65,8 @@ export DEEPSEEK_API_KEY='你的密钥'
 
 另开终端运行 `.venv/bin/python monitor.py`，查看每轮观察、动作和回执。其他支持流式 Chat Completions 和工具调用的服务可通过 `GAMEAGENT_API_KEY`、`GAMEAGENT_MODEL_URL`、`GAMEAGENT_MODEL` 配置。
 
+`GAMEAGENT_MODEL_CONTEXT_WINDOW` 以 token 为单位，默认 `131072`。请填模型服务实际提供的上下文大小，并在服务端单独配置容量。`GAMEAGENT_MODEL_TIMEOUT_MS` 以毫秒为单位，默认 `12000`，用于等待模型响应和流式输出期间的活动。两项均接受正整数。
+
 ## 马力欧实时整关评测
 
 <a id="冻结规则后的复测"></a>

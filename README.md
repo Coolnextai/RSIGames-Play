@@ -65,6 +65,8 @@ export DEEPSEEK_API_KEY='your-api-key'
 
 Run `.venv/bin/python monitor.py` in another terminal to inspect observations, actions and receipts. For another streaming Chat Completions provider with tool calls, set `GAMEAGENT_API_KEY`, `GAMEAGENT_MODEL_URL` and `GAMEAGENT_MODEL`.
 
+Set `GAMEAGENT_MODEL_CONTEXT_WINDOW` to the context size provided by the model server, in tokens (default `131072`). Configure the model server's own context size separately. `GAMEAGENT_MODEL_TIMEOUT_MS` sets how long the client waits for the provider response and for activity during streaming, in milliseconds (default `12000`). Both settings accept positive integers.
+
 ## Mario real-time full-level benchmark
 
 <a id="retesting-frozen-rules"></a>
