@@ -37,6 +37,29 @@ class LearningEvidenceTest(unittest.TestCase):
                                           {**self.candidate, "receipt": transport_receipt})
                 self.assertEqual((result["status"], result["reason"]), ("unknown", "candidate_action_unconfirmed"))
 
+    def test_action_receipt_already_completed_before_the_command_is_not_new_evidence(self):
+        candidate = {**self.candidate,
+                     "before": {**self.candidate["before"], "last_result": self.receipt}}
+        result = check_comparison(self.test, self.view, self.control, candidate)
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["reason"], "candidate_action_unconfirmed")
+        self.assertNotIn("measured", result)
+
+    def test_observed_completion_cannot_name_a_different_action(self):
+        candidate = {**self.candidate, "receipt": {**self.receipt, "action": "lever"},
+                     "after": {**self.candidate["after"], "last_result": {**self.receipt, "action": "bell"}}}
+        result = check_comparison(self.test, self.view, self.control, candidate)
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["reason"], "candidate_action_unconfirmed")
+        self.assertNotIn("measured", result)
+
+    def test_unrelated_previous_completion_does_not_block_a_new_one(self):
+        candidate = {**self.candidate,
+                     "before": {**self.candidate["before"],
+                                "last_result": {**self.receipt, "id": "previous-command"}}}
+        result = check_comparison(self.test, self.view, self.control, candidate)
+        self.assertEqual(result["status"], "supported")
+
     def test_completed_action_is_measured_at_the_same_start(self):
         result = check_comparison(self.test, self.view, self.control, self.candidate)
         self.assertEqual((result["status"], result["measured"]), ("supported", {"control": False, "candidate": True}))

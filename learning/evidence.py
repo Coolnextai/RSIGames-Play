@@ -122,9 +122,15 @@ def check_comparison(test, selected, control, candidate):
             return {**result, "status": "unknown", "reason": f"{label}_session_changed"}
         if action is not None:
             observed_receipt = arm["after"].get("last_result") or {}
-            if (command.get("action") != action or not command.get("id")
+            prior_receipt = arm["before"].get("last_result") or {}
+            # An idempotent replay of an earlier completion is not a new intervention.
+            already_completed = (prior_receipt.get("status") == "completed"
+                                 and prior_receipt.get("session") == command.get("session")
+                                 and prior_receipt.get("id") == command.get("id"))
+            if (already_completed or command.get("action") != action or not command.get("id")
                     or receipt.get("id") != command["id"] or receipt.get("status") != "completed"
                     or receipt.get("action", action) != action
+                    or observed_receipt.get("action", action) != action
                     or receipt.get("session") != command.get("session")
                     or command.get("session") != arm["before"].get("session")
                     or command.get("revision") != arm["before"].get("revision")
