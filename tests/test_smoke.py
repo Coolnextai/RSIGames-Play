@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -93,42 +94,45 @@ class Smoke(unittest.TestCase):
                            GAMEAGENT_MODEL_TIMEOUT_MS=str(timeout_ms), GAMEAGENT_MODEL_MAX_TOKENS=str(max_tokens))
             try:
                 if continuous:
-                    worker = subprocess.Popen(args, cwd=project, env=env)
+                    # Windows has no SIGTERM; a console break in a separate process group stops the worker cleanly.
+                    windows = os.name == "nt"
+                    worker = subprocess.Popen(args, cwd=project, env=env,
+                                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0)
                     try:
                         deadline = time.monotonic() + 20
                         while time.monotonic() < deadline and worker.poll() is None:
                             path = project / "data/status.json"
-                            if path.exists() and json.loads(path.read_text()).get("reason") == "goal_completed":
+                            if path.exists() and json.loads(path.read_text(encoding="utf-8")).get("reason") == "goal_completed":
                                 break
                             time.sleep(.1)
                         else:
                             self.fail("worker did not reach its observed goal")
-                        self.assertEqual(json.loads((state / "fixture.json").read_text())["position"], 2)
+                        self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["position"], 2)
                         self.assertEqual(len(server.payloads), 2)
                         snapshots = [json.loads(part["text"]) for msg in server.payloads[1]["messages"]
                                      if isinstance(msg.get("content"), list) for part in msg["content"]
                                      if part.get("text","").startswith('{"游戏快照"')]
                         self.assertEqual(snapshots[-1]["最近已执行动作"], [{"action":"advance"}])
                     finally:
-                        worker.terminate()
+                        worker.send_signal(signal.CTRL_BREAK_EVENT if windows else signal.SIGTERM)
                         worker.wait(timeout=8)
-                    self.assertEqual(json.loads(path.read_text())["status"], "stopped")
+                    self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["status"], "stopped")
                     return
-                proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, timeout=35)
+                proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, encoding="utf-8", timeout=35)
             finally:
                 server.shutdown()
                 server.server_close()
             if fresh:
-                self.assertEqual(json.loads((state / "fixture.json").read_text()), fixture)
+                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8")), fixture)
                 state, = (project / "local").glob("sandbox-*")
-                self.assertEqual(json.loads((state / "fixture.json").read_text())["session"], state.name)
+                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["session"], state.name)
             status_path = project / "data/status.json"
             self.assertEqual(proc.returncode, 0, (proc.stderr, status_path.read_text() if status_path.exists() else ""))
-            status = json.loads(status_path.read_text())
+            status = json.loads(status_path.read_text(encoding="utf-8"))
             self.assertEqual(status["status"], "reviewed")
             config = project / "data/config"
-            model = json.loads((config / "models.json").read_text())["providers"]["gameagent"]["models"][0]
-            settings = json.loads((config / "settings.json").read_text())
+            model = json.loads((config / "models.json").read_text(encoding="utf-8"))["providers"]["gameagent"]["models"][0]
+            settings = json.loads((config / "settings.json").read_text(encoding="utf-8"))
             expected_context, expected_timeout, expected_tokens = model_limits or (131_072, 12_000, 1024)
             self.assertEqual(model["contextWindow"], expected_context)
             self.assertEqual(model["maxTokens"], expected_tokens)
@@ -140,9 +144,9 @@ class Smoke(unittest.TestCase):
             if alternative:
                 self.assertIn("Turn on the lamp", json.dumps(payload))
                 self.assertNotIn("Move the marker", json.dumps(payload))
-                self.assertTrue(json.loads((state / "result.json").read_text())["lamp"])
+                self.assertTrue(json.loads((state / "result.json").read_text(encoding="utf-8"))["lamp"])
             elif tool == "game_schedule":
-                self.assertEqual(json.loads((state / "fixture.json").read_text())["position"], 1)
+                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["position"], 1)
             if tool == "game_observe":
                 self.assertGreaterEqual(len(server.payloads), 2)
             elif tool == "game_schedule":
@@ -151,7 +155,7 @@ class Smoke(unittest.TestCase):
 
     def check_monitor(self, project, env, run_id, tool):
         monitor = subprocess.Popen([sys.executable, "monitor.py"], cwd=project, env=env,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
         try:
             address = monitor.stdout.readline().strip().rstrip("/")
             def get(endpoint):
@@ -195,7 +199,7 @@ class Smoke(unittest.TestCase):
                            GAMEAGENT_MODEL_MAX_TOKENS="1024")
                 env[name] = value
                 proc = subprocess.run([sys.executable, "run.py", "--once"], cwd=PROJECT, env=env,
-                                      capture_output=True, text=True, timeout=5)
+                                      capture_output=True, text=True, encoding="utf-8", timeout=5)
                 self.assertEqual(proc.returncode, 2)
                 self.assertIn(f"{name} 必须是正整数", proc.stderr)
 
@@ -207,6 +211,6 @@ class Smoke(unittest.TestCase):
 
     def test_external_directory(self):
         env = dict(os.environ, GAMEAGENT_ROOT="/tmp")
-        proc = subprocess.run([sys.executable, "run.py"], cwd=PROJECT, env=env, capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, "run.py"], cwd=PROJECT, env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("独立项目内", proc.stderr)

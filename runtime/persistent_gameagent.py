@@ -26,6 +26,8 @@ def pi_command():
     # Run pi's CLI with node directly: the Windows pi.cmd shim truncates multi-line arguments.
     package = json.loads((PI_PACKAGE / "package.json").read_text(encoding="utf-8"))
     return [shutil.which("node") or "node", str(PI_PACKAGE / package["bin"]["pi"])]
+
+
 SYSTEM = """你是通用游戏 Agent。根据当前观察里的用户目标、现场事实、可选动作和上次结果，决定下一步。
 委托模式按 goal 及相关前文理解目标和约束。用户改口时遵循最新要求，旧回复可用于了解进度。用户只问当前情况时，用 game_observe 说明现场。自主游玩时按下面的观众对话约定回应。
 只能提交当前观察或 game_lookup 提供的候选。按候选原样填写 choice 或动作 ID，也可以重新观察或等待。每轮最多提交一个动作。
@@ -334,8 +336,10 @@ class PiSession:
 
 def serve(home, adapter, model, env, once):
     stop = threading.Event()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stop.set())
+    # SIGBREAK is the Windows console break; Windows never delivers SIGTERM.
+    for sig in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGBREAK", None)):
+        if sig is not None:
+            signal.signal(sig, lambda *_: stop.set())
     idle_interval = max(0, int(os.getenv("GAMEAGENT_INTERVAL", "0"))) or float("inf")
     feed = WorldFeed(home, env, stop, adapter.__file__)
     feed.thread.start()
