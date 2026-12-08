@@ -55,13 +55,26 @@ py -3.12 -m venv .venv
 
 ### Play a live episode
 
-On macOS or Linux, you need Node.js 24+ and a DeepSeek API key. The default model is `deepseek-flash`. The live runner uses POSIX file locking. On Windows, use a Linux environment under WSL for the commands below. The native PowerShell commands above cover offline replay.
+You need Node.js 24+ and a DeepSeek API key. The default model is `deepseek-flash`. The live runner works on macOS, Linux and native Windows.
 
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
 export DEEPSEEK_API_KEY='your-api-key'
 .venv/bin/python run.py --adapter sandbox --fresh
 ```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd runtime; npm ci --ignore-scripts --no-audit --no-fund; cd ..
+$env:DEEPSEEK_API_KEY = 'your-api-key'
+.\.venv\Scripts\python.exe run.py --adapter sandbox --fresh
+```
+
+Stop the worker with Ctrl+C.
+
+</details>
 
 Run `.venv/bin/python monitor.py` in another terminal to inspect observations, actions and receipts. For another streaming Chat Completions provider with tool calls, set `GAMEAGENT_API_KEY`, `GAMEAGENT_MODEL_URL` and `GAMEAGENT_MODEL`.
 

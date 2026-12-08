@@ -55,13 +55,26 @@ py -3.12 -m venv .venv
 
 ### 让模型玩一局
 
-在 macOS 或 Linux 上运行需要 Node.js 24+ 和 DeepSeek 密钥。默认模型为 `deepseek-flash`。 实时运行器使用 POSIX 文件锁。Windows 用户可在 WSL 的 Linux 环境中按下列命令运行。上面的原生 PowerShell 命令用于离线回放。
+运行需要 Node.js 24+ 和 DeepSeek 密钥。默认模型为 `deepseek-flash`。实时运行器支持 macOS、Linux 和 Windows 原生环境。
 
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
 export DEEPSEEK_API_KEY='你的密钥'
 .venv/bin/python run.py --adapter sandbox --fresh
 ```
+
+<details>
+<summary>Windows PowerShell</summary>
+
+```powershell
+cd runtime; npm ci --ignore-scripts --no-audit --no-fund; cd ..
+$env:DEEPSEEK_API_KEY = '你的密钥'
+.\.venv\Scripts\python.exe run.py --adapter sandbox --fresh
+```
+
+按 Ctrl+C 停止。
+
+</details>
 
 另开终端运行 `.venv/bin/python monitor.py`，查看每轮观察、动作和回执。其他支持流式 Chat Completions 和工具调用的服务可通过 `GAMEAGENT_API_KEY`、`GAMEAGENT_MODEL_URL`、`GAMEAGENT_MODEL` 配置。
 
