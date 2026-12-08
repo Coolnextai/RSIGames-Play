@@ -15,7 +15,7 @@ class Handler(BaseHTTPRequestHandler):
   if url.path=='/':body=PAGE.encode();kind='text/html; charset=utf-8'
   else:
    if url.path=='/api/status':
-    try:data=json.loads((home/'status.json').read_text())
+    try:data=json.loads((home/'status.json').read_text(encoding='utf-8'))
     except (OSError,ValueError):data={'status':'not_running'}
    elif url.path=='/api/events':data=reader.recent()
    elif url.path=='/api/history':

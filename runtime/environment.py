@@ -8,6 +8,7 @@ import re
 import sys
 import tempfile
 import time
+from file_lock import exclusive_lock
 from navigation import TRAVEL, route_actions
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,15 @@ TERMINAL = {"completed", "rejected", "failed", "cancelled"}
 TRAVEL_STEP_LIMIT = 32
 TRAVEL_SECONDS = 4.0
 TRAVEL_STALL_LIMIT = 3
+
+
+# Windows processes need these to start Python, find temporary storage and load TLS or random sources.
+SYSTEM_ENVIRONMENT = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP")
+
+
+def child_environment(env, names):
+    """Pass only the named variables plus the platform's system variables to a child process."""
+    return {key: env[key] for key in (*names, *SYSTEM_ENVIRONMENT) if key in env}
 
 
 def situation_key(view):
@@ -46,16 +56,17 @@ def adapter_for(name):
 
 def write_json(path, value, durable=True):
     # Atomic replace always; fsync only for files that must survive a crash (intents, receipts, task state).
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as file:
-        name = file.name
-        try:
+    descriptor, name = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
             json.dump(value, file, ensure_ascii=False, allow_nan=False)
             file.flush()
             if durable:
                 os.fsync(file.fileno())
-            os.replace(name, path)
-        finally:
-            Path(name).unlink(missing_ok=True)
+        # Windows cannot replace a file while a handle to it is open.
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 def observe(adapter, root, bindings=None):
@@ -91,18 +102,14 @@ def observe(adapter, root, bindings=None):
 
 
 def exchange(adapter, root, request=None):
-    # Only live action exchange needs the POSIX lock. Offline replay also runs on Windows.
-    import fcntl
-
     # Record the intent before dispatch. On interruption, only matching evidence can release it.
     pending = root / (".pending-" + adapter.__name__ + ".json")
     assessment = root / (".assessment-" + adapter.__name__ + ".json")
-    with (root / ".exchange.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive_lock(root / ".exchange.lock"):
         bindings = {}
         data = observe(adapter, root, bindings)
         if pending.exists():
-            intent = json.loads(pending.read_text())
+            intent = json.loads(pending.read_text(encoding="utf-8"))
             receipt = data.get("last_result") or {}
             identity = intent["id"], intent["session"]
             same_world = data.get("ready") and data["session"] == intent["session"]
@@ -142,7 +149,7 @@ def exchange(adapter, root, request=None):
                                if receipt.get("id") == intent["id"] else "awaiting_receipt"}
                 data = {**data, "pending": intent, "ongoing": ongoing, "actions": controls}
                 if assessment.exists():
-                    prior = json.loads(assessment.read_text())
+                    prior = json.loads(assessment.read_text(encoding="utf-8"))
                     if (prior.get("parent_id"), prior.get("session")) == (intent["id"], intent["session"]):
                         actual = data.get("last_review") or {}
                         if actual.get("id") == prior["id"] and actual.get("parent_id") == intent["id"]:
@@ -305,6 +312,9 @@ def dispatch(adapter, root, request=None):
 
 
 if __name__ == "__main__":
+    # Callers parse UTF-8 JSON lines whatever the platform's default encoding is.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     root = inside(PROJECT, os.environ["GAMEAGENT_ROOT"])
     adapter = adapter_for(os.environ["GAMEAGENT_ADAPTER"])
     if sys.argv[1:] == ["--observe-stream"]:

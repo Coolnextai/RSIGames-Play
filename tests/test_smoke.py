@@ -86,10 +86,11 @@ class Smoke(unittest.TestCase):
                        PYTHONDONTWRITEBYTECODE="1")
             env.pop("GAMEAGENT_MODEL_CONTEXT_WINDOW", None)
             env.pop("GAMEAGENT_MODEL_TIMEOUT_MS", None)
+            env.pop("GAMEAGENT_MODEL_MAX_TOKENS", None)
             if model_limits is not None:
-                context_window, timeout_ms = model_limits
+                context_window, timeout_ms, max_tokens = model_limits
                 env.update(GAMEAGENT_MODEL_CONTEXT_WINDOW=str(context_window),
-                           GAMEAGENT_MODEL_TIMEOUT_MS=str(timeout_ms))
+                           GAMEAGENT_MODEL_TIMEOUT_MS=str(timeout_ms), GAMEAGENT_MODEL_MAX_TOKENS=str(max_tokens))
             try:
                 if continuous:
                     worker = subprocess.Popen(args, cwd=project, env=env)
@@ -128,8 +129,9 @@ class Smoke(unittest.TestCase):
             config = project / "data/config"
             model = json.loads((config / "models.json").read_text())["providers"]["gameagent"]["models"][0]
             settings = json.loads((config / "settings.json").read_text())
-            expected_context, expected_timeout = model_limits or (131_072, 12_000)
+            expected_context, expected_timeout, expected_tokens = model_limits or (131_072, 12_000, 1024)
             self.assertEqual(model["contextWindow"], expected_context)
+            self.assertEqual(model["maxTokens"], expected_tokens)
             self.assertEqual(settings["httpIdleTimeoutMs"], expected_timeout)
             self.assertEqual(settings["retry"]["provider"]["timeoutMs"], expected_timeout)
             payload = server.payloads[0]
@@ -182,13 +184,15 @@ class Smoke(unittest.TestCase):
         self.run_worker("game_schedule")
 
     def test_model_limits_override_defaults(self):
-        self.run_worker("game_schedule", model_limits=(8192, 120_000))
+        self.run_worker("game_schedule", model_limits=(8192, 120_000, 4096))
 
     def test_invalid_model_limits(self):
-        arguments = (("GAMEAGENT_MODEL_CONTEXT_WINDOW", "0"), ("GAMEAGENT_MODEL_TIMEOUT_MS", "12s"))
+        arguments = (("GAMEAGENT_MODEL_CONTEXT_WINDOW", "0"), ("GAMEAGENT_MODEL_TIMEOUT_MS", "12s"),
+                     ("GAMEAGENT_MODEL_MAX_TOKENS", "-1"))
         for name, value in arguments:
             with self.subTest(name=name, value=value):
-                env = dict(os.environ, GAMEAGENT_MODEL_CONTEXT_WINDOW="8192", GAMEAGENT_MODEL_TIMEOUT_MS="12000")
+                env = dict(os.environ, GAMEAGENT_MODEL_CONTEXT_WINDOW="8192", GAMEAGENT_MODEL_TIMEOUT_MS="12000",
+                           GAMEAGENT_MODEL_MAX_TOKENS="1024")
                 env[name] = value
                 proc = subprocess.run([sys.executable, "run.py", "--once"], cwd=PROJECT, env=env,
                                       capture_output=True, text=True, timeout=5)

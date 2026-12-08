@@ -65,7 +65,9 @@ export DEEPSEEK_API_KEY='your-api-key'
 
 Run `.venv/bin/python monitor.py` in another terminal to inspect observations, actions and receipts. For another streaming Chat Completions provider with tool calls, set `GAMEAGENT_API_KEY`, `GAMEAGENT_MODEL_URL` and `GAMEAGENT_MODEL`.
 
-Set `GAMEAGENT_MODEL_CONTEXT_WINDOW` to the context size provided by the model server, in tokens (default `131072`). Configure the model server's own context size separately. `GAMEAGENT_MODEL_TIMEOUT_MS` sets how long the client waits for the provider response and for activity during streaming, in milliseconds (default `12000`). Both settings accept positive integers.
+Set `GAMEAGENT_MODEL_CONTEXT_WINDOW` to the context size provided by the model server, in tokens (default `131072`). Configure the model server's own context size separately. `GAMEAGENT_MODEL_TIMEOUT_MS` sets how long the client waits for the provider response and for activity during streaming, in milliseconds (default `12000`). `GAMEAGENT_MODEL_MAX_TOKENS` caps each model response, in tokens (default `1024`). All three settings accept positive integers.
+
+Slow reasoning models can take 15–40 seconds per round. For them, raise the timeout and the response cap, for example `GAMEAGENT_MODEL_TIMEOUT_MS=90000` and `GAMEAGENT_MODEL_MAX_TOKENS=4096`. Also make the adapter's `valid_for` longer than one model round, or the game rejects the decision as `observation_changed`. `GAMEAGENT_INTERVAL` (seconds) re-reviews a scene that has not changed; without it, the worker still rechecks after a rejected decision, starting at 15 seconds and backing off to 5 minutes.
 
 ## Mario real-time full-level benchmark
 

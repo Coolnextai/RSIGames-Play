@@ -240,6 +240,46 @@ class PacingTest(unittest.TestCase):
                 expected = [None, *[{"action":r["action"], "reason":r["reason"]} for r in rejected], None, None]
                 self.assertEqual(seen, expected)
 
+    def test_exhausted_rejection_rechecks_an_unchanged_scene_without_an_interval(self):
+        adapter = SimpleNamespace(__name__="factory", __file__="factory.py")
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            # A static scene: nothing in the game changes after the rejected decisions.
+            view = dict(ready=True, session="factory", goal="Build", revision="stable", actions=[{"id":"place"}])
+            feed, model = Mock(), Mock()
+            stamp = time.time() + 60
+            feed.latest = SimpleNamespace(sequence=0, observation=view)
+            samples = iter(range(1, 400))
+
+            def sample(*_):
+                time.sleep(.005)
+                index = next(samples, None)
+                if index is None or model.round.call_count >= 4:
+                    raise InterruptedError()
+                return SimpleNamespace(sequence=index, started=stamp, finished=stamp, observation=view)
+
+            feed.after.side_effect = sample
+            model.id = "model-session"
+            model.request.return_value = dict(model=dict(id="test", provider="gameagent"), sessionId=model.id,
+                                              autoCompactionEnabled=False)
+            seen = []
+
+            def decide(*_):
+                seen.append(json.loads((home/"round.json").read_text())["rejection"])
+                return dict(status="rejected", action="place", reason="select_one_action"), ("factory", "stable"), False
+
+            model.round.side_effect = decide
+            environment = {k: v for k, v in os.environ.items() if k != "GAMEAGENT_INTERVAL"}
+            with patch("persistent_gameagent.WorldFeed", return_value=feed), \
+                 patch("persistent_gameagent.PiSession", return_value=model), \
+                 patch("persistent_gameagent.signal.signal"), \
+                 patch("persistent_gameagent.REJECTION_RECHECK_S", .05), \
+                 patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(serve(home, adapter, "test", {}, once=False), 0)
+            # One correction follows at once; later rounds come from the scheduled recheck, with the feedback kept.
+            rejection = {"action": "place", "reason": "select_one_action"}
+            self.assertEqual(seen, [None, rejection, rejection, rejection])
+
     def test_direct_control_refresh_preserves_identity_and_bounds_submissions(self):
         intent = dict(id="stop", session="game", goal="Stop", goal_id="message", revision="old",
                       parent_id="drive", action="review:park")
@@ -517,6 +557,7 @@ class PacingTest(unittest.TestCase):
             runtime.mkdir()
             shutil.copy2(ROOT / "runtime/environment.py", runtime)
             shutil.copy2(ROOT / "runtime/navigation.py", runtime)
+            shutil.copy2(ROOT / "runtime/file_lock.py", runtime)
             adapter = project / "adapters/decoder.py"
             adapter.parent.mkdir()
             shutil.copy2(ROOT / "tests/fixtures/decoder.py", adapter)

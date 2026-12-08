@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { crc32 } from 'node:zlib';
 import { Type } from 'typebox';
 import { createFlowTrace } from './agent-flow-trace.mjs';
 import { lookupCatalog, publicView } from './game-catalogs.mjs';
@@ -19,6 +20,17 @@ const taskUpdate = Type.Optional(Type.Object({
     description: '需要时间复核时填写秒数。现场变化也可提前触发判断。' })),
 }, { additionalProperties: false, description: '首次形成或实质改变的当前任务判断。' }));
 
+// Windows processes need these to start Python, find temporary storage and load TLS or random sources.
+const SYSTEM_ENVIRONMENT = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP'];
+
+function childEnvironment() {
+  const env = { PYTHONUTF8: '1' };
+  for (const name of ['GAMEAGENT_ROOT', 'GAMEAGENT_ADAPTER', ...SYSTEM_ENVIRONMENT]) {
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  }
+  return env;
+}
+
 // Commitment: one warm environment worker answers tool calls in order, one JSON line per request.
 // Assumption: adapters keep game state on disk, so a long-lived module sees the same world a fresh one would.
 // Trade-off: any failure, timeout or adapter edit discards the worker; the next call starts a clean one.
@@ -28,8 +40,10 @@ export function createEnvironmentBridge({ timeoutMs = 7000, replyLimit = 512_000
   let worker = null, generation = null, queue = Promise.resolve();
   const adapterVersion = () => {
     try {
-      const info = statSync(adapterFile());
-      return `${info.ino}:${info.mtimeMs}:${info.size}`;
+      const file = adapterFile();
+      const info = statSync(file);
+      // Coarse file timestamps can miss a quick edit, so the content checksum is part of the identity.
+      return `${info.ino}:${info.mtimeMs}:${info.size}:${crc32(readFileSync(file))}`;
     } catch { return null; }
   };
   const discard = () => {
@@ -40,8 +54,7 @@ export function createEnvironmentBridge({ timeoutMs = 7000, replyLimit = 512_000
   function start() {
     const child = spawn(process.env.GAMEAGENT_PYTHON, [bridge, '--serve'], {
       stdio: ['pipe', 'pipe', 'ignore'],
-      env: { GAMEAGENT_ROOT: process.env.GAMEAGENT_ROOT, GAMEAGENT_ADAPTER: process.env.GAMEAGENT_ADAPTER,
-             PATH: process.env.PATH, PYTHONUTF8: '1' },
+      env: childEnvironment(),
     });
     child.stdin.on('error', () => {}); // Early exit is reported through the pending call.
     child.on('error', () => {});
@@ -319,7 +332,12 @@ export default function gameTools(pi) {
       const echoedParent = choice !== undefined && initialParent &&
         (action === initialParent || (action?.length === 32 && action === initialParent.replaceAll('-', ''))) &&
         !observation.actions.some(candidate => candidate.id === action);
-      if (!echoedParent && (action === undefined) === (choice === undefined)) return reject('select_one_action');
+      // Models sometimes fill both fields for one candidate. A non-numeric ID that names the chosen number is consistent.
+      const sameCandidate = action !== undefined && choice !== undefined && !decimalChoice.test(action) &&
+        choiceIds[choice - 1] === action;
+      if (!echoedParent && !sameCandidate && (action === undefined) === (choice === undefined)) {
+        return reject('select_one_action');
+      }
       const number = choice ?? (decimalChoice.test(action) && !numericActionIds.has(action) ? Number(action) : undefined);
       const actionId = number === undefined ? action : choiceIds[number - 1];
       const chosen = observation.actions.find(a => a.id === actionId);

@@ -16,6 +16,16 @@ from task_state import TaskState
 from world_feed import WorldFeed
 
 RUNTIME = Path(__file__).resolve().parent
+PI_PACKAGE = RUNTIME / "node_modules/@earendil-works/pi-coding-agent"
+# After a rejected or incomplete decision exhausts its corrections, recheck the unchanged scene after a growing delay.
+REJECTION_RECHECK_S = 15
+REJECTION_RECHECK_MAX_S = 300
+
+
+def pi_command():
+    # Run pi's CLI with node directly: the Windows pi.cmd shim truncates multi-line arguments.
+    package = json.loads((PI_PACKAGE / "package.json").read_text(encoding="utf-8"))
+    return [shutil.which("node") or "node", str(PI_PACKAGE / package["bin"]["pi"])]
 SYSTEM = """你是通用游戏 Agent。根据当前观察里的用户目标、现场事实、可选动作和上次结果，决定下一步。
 委托模式按 goal 及相关前文理解目标和约束。用户改口时遵循最新要求，旧回复可用于了解进度。用户只问当前情况时，用 game_observe 说明现场。自主游玩时按下面的观众对话约定回应。
 只能提交当前观察或 game_lookup 提供的候选。按候选原样填写 choice 或动作 ID，也可以重新观察或等待。每轮最多提交一个动作。
@@ -188,7 +198,7 @@ class PiSession:
         self.events = queue.Queue()
         sessions = home / "sessions"
         sessions.mkdir(exist_ok=True)
-        args = [str(RUNTIME / "node_modules/.bin/pi"), "--offline", "--no-extensions",
+        args = [*pi_command(), "--offline", "--no-extensions",
                 "--no-builtin-tools", "--no-skills", "--no-prompt-templates", "--no-context-files",
                 "--no-mcp", "--session-id", self.id, "--session-dir", str(sessions),
                 "--extension", str(RUNTIME / "game-tools.mjs"), "--system-prompt", SYSTEM,
@@ -352,6 +362,7 @@ def serve(home, adapter, model, env, once):
     read_after = 0
     watch = None
     correction = None
+    stalled = None
     wait_log = home / "dashboard-waits.jsonl" if env.get("GAMEAGENT_DASHBOARD") == "1" else None
     recorded_wait = None
 
@@ -608,8 +619,15 @@ def serve(home, adapter, model, env, once):
                                   min(corrections + 1, limit))
                     if corrections < limit:
                         reviewed = None
+                    else:
+                        # The scene has not changed, so no new observation will wake the worker. The decision key
+                        # ignores revisions, and GAMEAGENT_INTERVAL may be unset, so schedule the recheck here.
+                        stalls = stalled[1] + 1 if stalled and stalled[0] == key else 0
+                        stalled = (key, stalls)
+                        delay = min(REJECTION_RECHECK_MAX_S, REJECTION_RECHECK_S * 2 ** stalls)
+                        next_review = min(next_review, time.monotonic() + delay)
                 else:
-                    correction = None
+                    correction = stalled = None
                 if session_file and Path(session_file).stat().st_size >= 8 * 1024**2:
                     session.close()
                     session = None
