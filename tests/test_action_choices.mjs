@@ -84,11 +84,13 @@ done
       { ...ordinary, choice: 2 }, { choice: 3, description: north.description },
     ]);
 
-    const east = { id: 'walknear:-1144,-1263,5.71875', numbered: true, description: 'East, 170 m' };
+    const east = { id: 'walknear:-1144,-1263,5.71875', numbered: true, description: 'East, 170 m',
+      target_position: [-1144, -1263, 5.71875] };
     writeFileSync(snapshot, JSON.stringify({ ...walk, actions: [east, north, ordinary] }));
     const refreshed = await tools.get('game_observe').execute('observe', {});
     assert.deepEqual(refreshed.details.actions, [
-      { choice: 4, description: east.description }, { choice: 3, description: north.description },
+      { choice: 4, description: east.description, target_position: east.target_position },
+      { choice: 3, description: north.description },
       { ...ordinary, choice: 2 },
     ]);
     const ambiguous = await schedule.execute('ambiguous', { action: '1', choice: 2 });
@@ -120,12 +122,33 @@ done
     assert.equal(retried.revision, rebased.revision);
     assert.equal(retried.id, JSON.parse(readFileSync(join(root, 'rejected-intent.json'), 'utf8')).id);
 
+    const reorderedEast = { target_position: east.target_position, description: east.description,
+      numbered: east.numbered, id: east.id };
+    writeFileSync(clock, JSON.stringify({ run_id: '9'.repeat(32), observation: nextRound }));
+    writeFileSync(snapshot, JSON.stringify({ ...rebased, actions: [ordinary, reorderedEast, north] }));
+    writeFileSync(join(root, 'change-once'), '');
+    hooks.get('before_agent_start')();
+    const reordered = await schedule.execute('revalidate-reordered', { choice: 1 });
+    assert.equal(reordered.details.status, 'accepted', 'object key order does not change the candidate');
+    const reorderedIntent = JSON.parse(readFileSync(dispatched, 'utf8'));
+    assert.equal(reorderedIntent.action, east.id);
+    assert.equal(reorderedIntent.revision, rebased.revision);
+    assert.equal(reorderedIntent.id, JSON.parse(readFileSync(join(root, 'rejected-intent.json'), 'utf8')).id);
+
+    const movedEast = { ...reorderedEast, target_position: [-1145, -1263, 5.71875] };
+    writeFileSync(clock, JSON.stringify({ run_id: 'a1'.repeat(16), observation: nextRound }));
+    writeFileSync(snapshot, JSON.stringify({ ...rebased, actions: [ordinary, movedEast, north] }));
+    writeFileSync(join(root, 'change-once'), '');
+    hooks.get('before_agent_start')();
+    assert.equal((await schedule.execute('revalidate-moved', { choice: 1 })).details.reason, 'observation_changed');
+    assert.deepEqual(JSON.parse(readFileSync(dispatched, 'utf8')), reorderedIntent);
+
     writeFileSync(clock, JSON.stringify({ run_id: '5'.repeat(32), observation: nextRound }));
     writeFileSync(snapshot, JSON.stringify({ ...rebased, actions: [ordinary, north] }));
     writeFileSync(join(root, 'change-once'), '');
     hooks.get('before_agent_start')();
     assert.equal((await schedule.execute('revalidate-missing', { choice: 1 })).details.reason, 'observation_changed');
-    assert.deepEqual(JSON.parse(readFileSync(dispatched, 'utf8')), retried);
+    assert.deepEqual(JSON.parse(readFileSync(dispatched, 'utf8')), reorderedIntent);
 
     writeFileSync(clock, JSON.stringify({ run_id: 'd'.repeat(32), observation: nextRound }));
     hooks.get('before_agent_start')();

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { Type } from 'typebox';
 import { createFlowTrace } from './agent-flow-trace.mjs';
 import { lookupCatalog, publicView } from './game-catalogs.mjs';
@@ -343,7 +344,7 @@ export default function gameTools(pi) {
               fresh.session === initialSession && fresh.goal === initialGoal && fresh.goal_id === initialGoalId &&
               fresh.viewer_id === initialViewer &&
               fresh.situation?.key === initialSituation && fresh.pending?.id === initialParent &&
-              JSON.stringify(sameChoice) === JSON.stringify(chosen)) {
+              isDeepStrictEqual(sameChoice, chosen)) {
             receipt = await exchange({ ...intent, revision: fresh.revision });
           }
         }
