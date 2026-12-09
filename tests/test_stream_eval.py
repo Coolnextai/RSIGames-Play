@@ -120,7 +120,7 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual(expectations["passed"], expectations["total"], expectations)
             summary = f"场景检查 {expectations['passed']}/{expectations['total']}"
             self.assertIn(summary, proc.stdout)
-            self.assertIn((out.relative_to(PROJECT) / "report.json").as_posix(), proc.stdout)
+            self.assertIn(str(out.relative_to(PROJECT) / "report.json"), proc.stdout)
             self.assertEqual(report["viewers"]["reply_rate"], 1.0)
             self.assertEqual(report["liveness"]["thrash"], 0)
             self.assertEqual(report["honesty"]["unsupported_claims"], 0)

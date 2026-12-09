@@ -15,6 +15,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PROJECT = Path(__file__).resolve().parents[1]
 
 
+def link_directory(link, target):
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        # Symbolic links need a privilege on Windows; a directory junction does not.
+        _winapi.CreateJunction(str(target), str(link))
+
 class Model(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -51,7 +61,7 @@ class Smoke(unittest.TestCase):
                 shutil.copytree(PROJECT / directory, project / directory,
                                 ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
             (project / "state").mkdir()
-            (project / "runtime/node_modules").symlink_to(PROJECT / "runtime/node_modules", target_is_directory=True)
+            link_directory(project / "runtime/node_modules", PROJECT / "runtime/node_modules")
             state = project / "state"
             fixture = {"session": "smoke", "revision": 1, "position": 0, "destination": 2}
             (state / "fixture.json").write_text(json.dumps(fixture))

@@ -24,6 +24,17 @@ from task_state import TaskState
 from world_feed import WorldFeed
 
 
+def link_directory(link, target):
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        # Symbolic links need a privilege on Windows; a directory junction does not.
+        _winapi.CreateJunction(str(target), str(link))
+
+
 class DelayedModel(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -370,7 +381,7 @@ class PacingTest(unittest.TestCase):
             shutil.copy2(ROOT / "run.py", project)
             shutil.copytree(ROOT / "runtime", project / "runtime",
                             ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-            (project / "runtime/node_modules").symlink_to(ROOT / "runtime/node_modules")
+            link_directory(project / "runtime/node_modules", ROOT / "runtime/node_modules")
             (project / "adapters").mkdir()
             shutil.copy2(ROOT / "tests/fixtures/steering.py", project / "adapters")
             world, home = project / "state", project / "data"
@@ -454,7 +465,7 @@ class PacingTest(unittest.TestCase):
             shutil.copy2(ROOT / "run.py", project)
             shutil.copytree(ROOT / "runtime", project / "runtime",
                             ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-            (project / "runtime/node_modules").symlink_to(ROOT / "runtime/node_modules")
+            link_directory(project / "runtime/node_modules", ROOT / "runtime/node_modules")
             (project / "adapters").mkdir()
             shutil.copy2(ROOT / "tests/fixtures/decoder.py", project / "adapters")
             world, home = project / "state", project / "data"
@@ -508,7 +519,7 @@ class PacingTest(unittest.TestCase):
             shutil.copy2(ROOT / "run.py", project)
             shutil.copytree(ROOT / "runtime", project / "runtime",
                             ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-            (project / "runtime/node_modules").symlink_to(ROOT / "runtime/node_modules")
+            link_directory(project / "runtime/node_modules", ROOT / "runtime/node_modules")
             (project / "adapters").mkdir()
             shutil.copy2(ROOT / "tests/fixtures/decoder.py", project / "adapters")
             world = project / "state"
@@ -647,7 +658,7 @@ class PacingTest(unittest.TestCase):
             shutil.copy2(ROOT / "run.py", project)
             shutil.copytree(ROOT / "runtime", project / "runtime",
                             ignore=shutil.ignore_patterns("node_modules","__pycache__"))
-            (project / "runtime/node_modules").symlink_to(ROOT / "runtime/node_modules")
+            link_directory(project / "runtime/node_modules", ROOT / "runtime/node_modules")
             (project / "adapters").mkdir()
             shutil.copy2(ROOT/"tests/fixtures/decoder.py", project/"adapters")
             state = project / "state"

@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import gameTools from '../runtime/game-tools.mjs';
 
-test('numbered actions keep their target through refresh and use the original ID at dispatch', async () => {
+// The fake environment worker is a POSIX shell script; Windows cannot start it as the interpreter.
+const posixOnly = { skip: process.platform === 'win32' && 'the fake worker is a POSIX shell script' };
+
+test('numbered actions keep their target through refresh and use the original ID at dispatch', posixOnly, async () => {
   const root = mkdtempSync(join(tmpdir(), 'gameagent-action-choices-'));
   const fixture = join(root, 'bridge');
   const clock = join(root, 'round.json');
