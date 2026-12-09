@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "runtime"))
 from persistent_gameagent import (
     PiSession, control_wait_reason, decision_key, direct_user_completion, dispatch_direct_control, serve, superseded,
 )
-from environment import write_json
+from environment import read_json, write_json
 from task_state import TaskState
 from world_feed import WorldFeed
 from worker_process import WORKER_GROUP, stop_worker
@@ -400,7 +400,7 @@ class PacingTest(unittest.TestCase):
             proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "steering"], cwd=project, env=env, **WORKER_GROUP)
             try:
                 def read(path):
-                    return json.loads(path.read_bytes()) if path.exists() else {}
+                    return read_json(path) if path.exists() else {}
 
                 def check_fresh_reviews(control_state):
                     start = len(server.control_reviews)
@@ -479,7 +479,7 @@ class PacingTest(unittest.TestCase):
             proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "decoder"], cwd=project, env=env, **WORKER_GROUP)
             try:
                 def read(path):
-                    return json.loads(path.read_bytes()) if path.exists() else {}
+                    return read_json(path) if path.exists() else {}
 
                 def recovery(request):
                     current = read(home / "status.json")
@@ -674,29 +674,29 @@ class PacingTest(unittest.TestCase):
             proc = subprocess.Popen([sys.executable,"run.py","--adapter","decoder"],cwd=project,env=env, **WORKER_GROUP)
             try:
                 status_file = project/"data/status.json"
-                wait_for(lambda: status_file.exists() and json.loads(status_file.read_bytes()).get("status")=="watching")
+                wait_for(lambda: status_file.exists() and read_json(status_file).get("status")=="watching")
                 perception = project/"data/perception.json"
-                start = json.loads(perception.read_bytes())["sequence"]
-                wait_for(lambda: json.loads(perception.read_bytes())["sequence"] >= start+6)
+                start = read_json(perception)["sequence"]
+                wait_for(lambda: read_json(perception)["sequence"] >= start+6)
                 self.assertEqual(server.wait_calls,1)
                 (state/"locked").unlink()
                 wait_for(lambda: bool(server.rest_corrections))
                 self.assertEqual(server.rest_corrections[-1]["reason"], "completion_evidence_missing")
                 count = server.rest_assessments
-                sample_start = json.loads(perception.read_bytes())["sequence"]
-                wait_for(lambda: json.loads(perception.read_bytes())["sequence"] >= sample_start+6)
+                sample_start = read_json(perception)["sequence"]
+                wait_for(lambda: read_json(perception)["sequence"] >= sample_start+6)
                 self.assertEqual(server.rest_assessments, count)
-                self.assertNotEqual(json.loads(status_file.read_bytes())["status"], "monitoring")
+                self.assertNotEqual(read_json(status_file)["status"], "monitoring")
                 count = server.rest_assessments
                 (state / "unsettled").touch()
                 (state / "rest").write_text("arrived")
                 wait_for(lambda: server.rest_assessments >= count+2 and any(
                     c.get("unmet_conditions") == [{"field":"rested","met":False}] for c in server.rest_corrections))
-                self.assertNotEqual(json.loads(status_file.read_bytes())["status"], "monitoring")
+                self.assertNotEqual(read_json(status_file)["status"], "monitoring")
                 (state / "unsettled").unlink()
-                wait_for(lambda: status_file.exists() and json.loads(status_file.read_bytes()).get("status")=="monitoring")
+                wait_for(lambda: status_file.exists() and read_json(status_file).get("status")=="monitoring")
                 perception = project/"data/perception.json"
-                sample = lambda: json.loads(perception.read_bytes())
+                sample = lambda: read_json(perception)
                 resting = sample()["sequence"]
                 count = server.rest_assessments
                 wait_for(lambda: sample()["sequence"] >= resting+6)
@@ -704,22 +704,22 @@ class PacingTest(unittest.TestCase):
                 self.assertFalse((state/"decoding.json").exists())
                 (state / "unsettled").touch()
                 wait_for(lambda: server.rest_assessments >= count+2)
-                self.assertNotEqual(json.loads(status_file.read_bytes())["status"], "monitoring")
+                self.assertNotEqual(read_json(status_file)["status"], "monitoring")
                 (state / "unsettled").unlink()
                 (state / "again").touch()
                 wait_for(lambda: server.rest_assessments >= count+2)
-                self.assertNotEqual(json.loads(status_file.read_bytes())["status"], "monitoring")
+                self.assertNotEqual(read_json(status_file)["status"], "monitoring")
                 (state / "rest").write_text("arrived again")
-                wait_for(lambda: json.loads(status_file.read_bytes()).get("evidence_id") == "second-arrival")
+                wait_for(lambda: read_json(status_file).get("evidence_id") == "second-arrival")
                 count = server.rest_assessments
                 (state / "rest").write_text("external stop")
                 (state / "again").unlink()
                 wait_for(lambda: server.rest_assessments >= count+2)
-                self.assertNotEqual(json.loads(status_file.read_bytes())["status"], "monitoring")
+                self.assertNotEqual(read_json(status_file)["status"], "monitoring")
                 confirmation = state / "stop-confirmation"
                 confirmation.write_text("deliberate stop")
                 confirmation.replace(state / "rest")
-                wait_for(lambda: json.loads(status_file.read_bytes()).get("evidence_id") == "final-stop")
+                wait_for(lambda: read_json(status_file).get("evidence_id") == "final-stop")
                 (state / "rest").unlink()
                 self.assertTrue(server.pending_call.wait(10))
                 first = sample()
@@ -727,7 +727,7 @@ class PacingTest(unittest.TestCase):
                 last = sample()
                 self.assertEqual(last["result_status"], "running")
                 self.assertFalse((state/"claimed").exists())
-                parent = json.loads((state/"decoding.json").read_bytes())
+                parent = read_json(state/"decoding.json")
                 started = time.monotonic()
                 (state/"decoded").touch()
                 wait_for(lambda: (state/"claimed").exists(), 5)
