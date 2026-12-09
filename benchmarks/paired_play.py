@@ -15,21 +15,15 @@ from minigrid.wrappers import FullyObsWrapper
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from learning.lavagap import GAME, PROJECT, TRAIN_SEED, VERSION
 from environment import adapter_for, write_json
+from worker_process import WORKER_GROUP, stop_worker
 
 # The worker and its model and observation processes share a group so they can be stopped together.
-NEW_PROCESS_GROUP = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
-                     else {"start_new_session": True})
+NEW_PROCESS_GROUP = WORKER_GROUP if os.name == "nt" else {"start_new_session": True}
 
 
 def stop_process_group(proc):
     if os.name == "nt":
-        # A console break lets the worker record its stop; taskkill ends the tree if it does not exit.
-        proc.send_signal(signal.CTRL_BREAK_EVENT)
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-            proc.wait()
+        stop_worker(proc, timeout=5)
         return
     try:
         os.killpg(proc.pid, signal.SIGTERM)

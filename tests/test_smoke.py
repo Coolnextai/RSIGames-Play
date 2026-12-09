@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -13,6 +12,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROJECT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT / "runtime"))
+from worker_process import WORKER_GROUP, stop_worker  # noqa: E402
 
 
 def link_directory(link, target):
@@ -104,10 +105,7 @@ class Smoke(unittest.TestCase):
                            GAMEAGENT_MODEL_TIMEOUT_MS=str(timeout_ms), GAMEAGENT_MODEL_MAX_TOKENS=str(max_tokens))
             try:
                 if continuous:
-                    # Windows has no SIGTERM; a console break in a separate process group stops the worker cleanly.
-                    windows = os.name == "nt"
-                    worker = subprocess.Popen(args, cwd=project, env=env,
-                                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0)
+                    worker = subprocess.Popen(args, cwd=project, env=env, **WORKER_GROUP)
                     try:
                         deadline = time.monotonic() + 20
                         while time.monotonic() < deadline and worker.poll() is None:
@@ -124,8 +122,7 @@ class Smoke(unittest.TestCase):
                                      if part.get("text","").startswith('{"游戏快照"')]
                         self.assertEqual(snapshots[-1]["最近已执行动作"], [{"action":"advance"}])
                     finally:
-                        worker.send_signal(signal.CTRL_BREAK_EVENT if windows else signal.SIGTERM)
-                        worker.wait(timeout=8)
+                        stop_worker(worker)
                     self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["status"], "stopped")
                     return
                 proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, encoding="utf-8", timeout=35)

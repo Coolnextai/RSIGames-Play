@@ -22,6 +22,7 @@ from persistent_gameagent import (
 from environment import write_json
 from task_state import TaskState
 from world_feed import WorldFeed
+from worker_process import WORKER_GROUP, stop_worker
 
 
 def link_directory(link, target):
@@ -396,7 +397,7 @@ class PacingTest(unittest.TestCase):
             env = dict(os.environ, GAMEAGENT_API_KEY="fixture", GAMEAGENT_MODEL="test", GAMEAGENT_INTERVAL="0",
                        GAMEAGENT_MODEL_URL=f"http://127.0.0.1:{server.server_port}/v1",
                        GAMEAGENT_ROOT=str(world), GAMEAGENT_HOME=str(home))
-            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "steering"], cwd=project, env=env)
+            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "steering"], cwd=project, env=env, **WORKER_GROUP)
             try:
                 def read(path):
                     return json.loads(path.read_bytes()) if path.exists() else {}
@@ -454,8 +455,7 @@ class PacingTest(unittest.TestCase):
                 wait_for(lambda: ("Set course now", "completed") in server.rounds)
                 self.assertEqual(read(world / "control.json")["id"], direct["id"])
             finally:
-                proc.terminate()
-                proc.wait(timeout=10)
+                stop_worker(proc, timeout=10)
                 server.shutdown()
                 server.server_close()
 
@@ -476,7 +476,7 @@ class PacingTest(unittest.TestCase):
             env = dict(os.environ, GAMEAGENT_API_KEY="fixture", GAMEAGENT_MODEL="test", GAMEAGENT_INTERVAL="0",
                        GAMEAGENT_MODEL_URL=f"http://127.0.0.1:{server.server_port}/v1",
                        GAMEAGENT_ROOT=str(world), GAMEAGENT_HOME=str(home))
-            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "decoder"], cwd=project, env=env)
+            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "decoder"], cwd=project, env=env, **WORKER_GROUP)
             try:
                 def read(path):
                     return json.loads(path.read_bytes()) if path.exists() else {}
@@ -508,8 +508,7 @@ class PacingTest(unittest.TestCase):
                 self.assertFalse((world / "cancelled").exists())
             finally:
                 server.release.set()
-                proc.terminate()
-                proc.wait(timeout=10)
+                stop_worker(proc, timeout=10)
                 server.shutdown()
                 server.server_close()
 
@@ -534,7 +533,7 @@ class PacingTest(unittest.TestCase):
             env = dict(os.environ, GAMEAGENT_API_KEY="fixture", GAMEAGENT_MODEL="test", GAMEAGENT_INTERVAL="0",
                        GAMEAGENT_MODEL_URL=f"http://127.0.0.1:{server.server_port}/v1",
                        GAMEAGENT_ROOT=str(world), GAMEAGENT_HOME=str(home))
-            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "decoder"], cwd=project, env=env)
+            proc = subprocess.Popen([sys.executable, "run.py", "--adapter", "decoder"], cwd=project, env=env, **WORKER_GROUP)
             try:
                 wait_for(lambda: any(task and task["review_due"] for _, task in server.reviews), limit=10)
                 due_task = next(task for _, task in server.reviews if task and task["review_due"])
@@ -556,8 +555,7 @@ class PacingTest(unittest.TestCase):
                 self.assertNotIn("当前任务", server.new_context)
                 self.assertFalse((home / "task.json").exists())
             finally:
-                proc.terminate()
-                proc.wait(timeout=10)
+                stop_worker(proc, timeout=10)
                 server.shutdown()
                 server.server_close()
 
@@ -673,7 +671,7 @@ class PacingTest(unittest.TestCase):
             env = dict(os.environ, GAMEAGENT_API_KEY="fixture", GAMEAGENT_MODEL="test", GAMEAGENT_INTERVAL="0",
                        GAMEAGENT_MODEL_URL=f"http://127.0.0.1:{server.server_port}/v1",
                        GAMEAGENT_ROOT=str(state), GAMEAGENT_HOME=str(project/"data"))
-            proc = subprocess.Popen([sys.executable,"run.py","--adapter","decoder"],cwd=project,env=env)
+            proc = subprocess.Popen([sys.executable,"run.py","--adapter","decoder"],cwd=project,env=env, **WORKER_GROUP)
             try:
                 status_file = project/"data/status.json"
                 wait_for(lambda: status_file.exists() and json.loads(status_file.read_bytes()).get("status")=="watching")
@@ -745,8 +743,7 @@ class PacingTest(unittest.TestCase):
                 self.measurements["late_action"] = json.loads(reply)["reason"]
             finally:
                 server.release.set()
-                proc.terminate()
-                proc.wait(timeout=10)
+                stop_worker(proc, timeout=10)
                 server.shutdown()
                 server.server_close()
 

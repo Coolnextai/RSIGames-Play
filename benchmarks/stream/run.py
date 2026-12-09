@@ -18,6 +18,7 @@ PROJECT = HERE.parents[1]
 sys.path.insert(0, str(PROJECT / "runtime"))
 sys.path.insert(0, str(HERE))
 from environment import adapter_for, write_json  # noqa: E402
+from worker_process import WORKER_GROUP, stop_worker  # noqa: E402
 import mock_model  # noqa: E402
 import score  # noqa: E402
 
@@ -47,7 +48,7 @@ def main():
                    GAMEAGENT_MODEL_URL=f"http://127.0.0.1:{server.server_port}/v1")
     log = (out / "worker.log").open("w")
     worker = subprocess.Popen([sys.executable, str(PROJECT / "run.py"), "--adapter", "citysim"],
-                              cwd=PROJECT, env=env, stdout=log, stderr=subprocess.STDOUT)
+                              cwd=PROJECT, env=env, stdout=log, stderr=subprocess.STDOUT, **WORKER_GROUP)
     duration = args.duration or scenario["duration_s"]
     try:
         deadline = time.monotonic() + duration
@@ -56,12 +57,7 @@ def main():
         if worker.poll() is not None:
             raise SystemExit(f"worker exited early ({worker.returncode}); see {out / 'worker.log'}")
     finally:
-        if worker.poll() is None:
-            worker.terminate()
-            try:
-                worker.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                worker.kill()
+        stop_worker(worker, timeout=15)
         log.close()
         with (state / "world-events.jsonl").open("a", encoding="utf-8") as events:
             events.write(json.dumps({"type": "session_end", "at": time.time()}) + "\n")
@@ -73,6 +69,8 @@ def main():
     report["run"] = {"scenario": scenario["name"], "model": "mock" if args.mock else env.get("GAMEAGENT_MODEL", "deepseek-flash"),
                      "extra_env": args.env, "directory": str(out.relative_to(PROJECT))}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    # The summary is Chinese; a Windows pipe would otherwise use a legacy code page.
+    sys.stdout.reconfigure(encoding="utf-8")
     print(score.summary(report))
     print(f"完整报告：{out.relative_to(PROJECT) / 'report.json'}")
     return 0
