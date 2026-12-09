@@ -114,7 +114,7 @@ class EndToEndTest(unittest.TestCase):
             proc = subprocess.run([sys.executable, *args, "--out", str(out)], cwd=PROJECT,
                                   capture_output=True, encoding="utf-8", timeout=120)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            report = json.loads((out / "report.json").read_text())
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
             expectations = report["expectations"]
             self.assertGreater(expectations["total"], 0)
             self.assertEqual(expectations["passed"], expectations["total"], expectations)
