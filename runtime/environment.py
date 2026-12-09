@@ -54,6 +54,29 @@ def adapter_for(name):
     return adapter
 
 
+def _retry_shared(operation, *args):
+    # On Windows a reader can briefly hold the file open, and a file being replaced cannot be opened.
+    # Both surface as PermissionError and clear within milliseconds.
+    for _ in range(100):
+        try:
+            return operation(*args)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(.01)
+    return operation(*args)
+
+
+def replace_shared(source, target):
+    """os.replace that waits out a reader holding the target open on Windows."""
+    return _retry_shared(os.replace, source, target)
+
+
+def read_json(path):
+    """Read a JSON file that another process may be replacing."""
+    return json.loads(_retry_shared(Path(path).read_bytes))
+
+
 def write_json(path, value, durable=True):
     # Atomic replace always; fsync only for files that must survive a crash (intents, receipts, task state).
     descriptor, name = tempfile.mkstemp(dir=path.parent)
@@ -64,7 +87,7 @@ def write_json(path, value, durable=True):
             if durable:
                 os.fsync(file.fileno())
         # Windows cannot replace a file while a handle to it is open.
-        os.replace(name, path)
+        replace_shared(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
 

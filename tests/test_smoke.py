@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / "runtime"))
+from environment import read_json  # noqa: E402
 from worker_process import WORKER_GROUP, stop_worker  # noqa: E402
 
 
@@ -110,12 +111,12 @@ class Smoke(unittest.TestCase):
                         deadline = time.monotonic() + 20
                         while time.monotonic() < deadline and worker.poll() is None:
                             path = project / "data/status.json"
-                            if path.exists() and json.loads(path.read_text(encoding="utf-8")).get("reason") == "goal_completed":
+                            if path.exists() and read_json(path).get("reason") == "goal_completed":
                                 break
                             time.sleep(.1)
                         else:
                             self.fail("worker did not reach its observed goal")
-                        self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["position"], 2)
+                        self.assertEqual(read_json(state / "fixture.json")["position"], 2)
                         self.assertEqual(len(server.payloads), 2)
                         snapshots = [json.loads(part["text"]) for msg in server.payloads[1]["messages"]
                                      if isinstance(msg.get("content"), list) for part in msg["content"]
@@ -123,23 +124,23 @@ class Smoke(unittest.TestCase):
                         self.assertEqual(snapshots[-1]["最近已执行动作"], [{"action":"advance"}])
                     finally:
                         stop_worker(worker)
-                    self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["status"], "stopped")
+                    self.assertEqual(read_json(path)["status"], "stopped")
                     return
                 proc = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True, encoding="utf-8", timeout=35)
             finally:
                 server.shutdown()
                 server.server_close()
             if fresh:
-                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8")), fixture)
+                self.assertEqual(read_json(state / "fixture.json"), fixture)
                 state, = (project / "local").glob("sandbox-*")
-                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["session"], state.name)
+                self.assertEqual(read_json(state / "fixture.json")["session"], state.name)
             status_path = project / "data/status.json"
             self.assertEqual(proc.returncode, 0, (proc.stderr, status_path.read_text() if status_path.exists() else ""))
-            status = json.loads(status_path.read_text(encoding="utf-8"))
+            status = read_json(status_path)
             self.assertEqual(status["status"], "reviewed")
             config = project / "data/config"
-            model = json.loads((config / "models.json").read_text(encoding="utf-8"))["providers"]["gameagent"]["models"][0]
-            settings = json.loads((config / "settings.json").read_text(encoding="utf-8"))
+            model = read_json(config / "models.json")["providers"]["gameagent"]["models"][0]
+            settings = read_json(config / "settings.json")
             expected_context, expected_timeout, expected_tokens = model_limits or (131_072, 12_000, 1024)
             self.assertEqual(model["contextWindow"], expected_context)
             self.assertEqual(model["maxTokens"], expected_tokens)
@@ -151,9 +152,9 @@ class Smoke(unittest.TestCase):
             if alternative:
                 self.assertIn("Turn on the lamp", json.dumps(payload))
                 self.assertNotIn("Move the marker", json.dumps(payload))
-                self.assertTrue(json.loads((state / "result.json").read_text(encoding="utf-8"))["lamp"])
+                self.assertTrue(read_json(state / "result.json")["lamp"])
             elif tool == "game_schedule":
-                self.assertEqual(json.loads((state / "fixture.json").read_text(encoding="utf-8"))["position"], 1)
+                self.assertEqual(read_json(state / "fixture.json")["position"], 1)
             if tool == "game_observe":
                 self.assertGreaterEqual(len(server.payloads), 2)
             elif tool == "game_schedule":

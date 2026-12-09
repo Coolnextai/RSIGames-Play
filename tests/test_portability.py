@@ -11,7 +11,7 @@ import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / "runtime"))
-from environment import child_environment, write_json
+from environment import child_environment, read_json, write_json
 from file_lock import exclusive_lock
 from world_feed import WorldFeed
 
@@ -49,6 +49,20 @@ class PortabilityTest(unittest.TestCase):
             write_json(path, {"goal": "把方块送到中心"}, durable=False)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"goal": "把方块送到中心"})
             self.assertEqual([p.name for p in Path(name).iterdir()], ["state.json"])
+
+    def test_write_json_waits_for_a_reader_that_holds_the_file_open(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "status.json"
+            write_json(path, {"status": "observing"})
+            reader = path.open("rb")  # On Windows this handle blocks os.replace until it closes.
+            closer = threading.Timer(.15, reader.close)
+            closer.start()
+            try:
+                write_json(path, {"status": "reviewed"})
+            finally:
+                closer.join()
+                reader.close()
+            self.assertEqual(read_json(path), {"status": "reviewed"})
 
     def test_child_environment_keeps_system_variables(self):
         env = {"PATH": "bin", "SYSTEMROOT": "C:\\Windows", "TEMP": "tmp", "GAMEAGENT_ROOT": "state",
