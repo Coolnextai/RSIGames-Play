@@ -1,0 +1,223 @@
+diff --git a/electron/src/config.ts b/electron/src/config.ts
+index 4c99656..d6463a8 100644
+--- a/electron/src/config.ts
++++ b/electron/src/config.ts
+@@ -1,4 +1,6 @@
+ import { app } from "electron";
++import fs from "node:fs";
++import http from "node:http";
+ import path from "node:path";
+ 
+ const disabledFeatures = ["HardwareMediaKeyHandling"];
+@@ -11,6 +13,63 @@ export const defaultWindowTitle = "shapez CE";
+ export const userData = app.getPath("userData");
+ export const executableDir = path.dirname(app.getPath("exe"));
+ 
++const localBuildDir = path.resolve(import.meta.dirname, "../../build");
++const hasLocalBuild = !app.isPackaged && fs.existsSync(path.join(localBuildDir, "index.html"));
++
++const MIME_TYPES: Record<string, string> = {
++    ".html": "text/html; charset=utf-8",
++    ".js": "application/javascript; charset=utf-8",
++    ".css": "text/css; charset=utf-8",
++    ".json": "application/json; charset=utf-8",
++    ".png": "image/png",
++    ".jpg": "image/jpeg",
++    ".svg": "image/svg+xml",
++    ".ico": "image/x-icon",
++    ".woff2": "font/woff2",
++    ".mp3": "audio/mpeg",
++    ".webm": "video/webm",
++};
++
++export async function resolvePageUrl(): Promise<{ url: string; close?: () => void }> {
++    if (app.isPackaged) {
++        return { url: new URL("../index.html", import.meta.url).href };
++    }
++    if (process.env.SHAPEZ_DEV_SERVER === "1" || !hasLocalBuild) {
++        return { url: "http://localhost:3005/" };
++    }
++
++    const server = http.createServer((req, res) => {
++        const reqPath = decodeURIComponent(new URL(req.url || "/", "http://127.0.0.1").pathname);
++        const rel = reqPath === "/" ? "index.html" : reqPath.replace(/^\/+/, "");
++        const filePath = path.resolve(localBuildDir, rel);
++        if (!filePath.startsWith(localBuildDir + path.sep) && filePath !== path.join(localBuildDir, "index.html")) {
++            res.writeHead(403);
++            res.end("Forbidden");
++            return;
++        }
++        fs.readFile(filePath, (err, content) => {
++            if (err) {
++                res.writeHead(404);
++                res.end("Not found");
++                return;
++            }
++            const ext = path.extname(filePath).toLowerCase();
++            res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
++            res.end(content);
++        });
++    });
++
++    await new Promise<void>(resolve => {
++        server.listen(0, "127.0.0.1", () => resolve());
++    });
++    const addr = server.address();
++    const port = typeof addr === "object" && addr ? addr.port : 3005;
++    return {
++        url: `http://127.0.0.1:${port}/`,
++        close: () => server.close(),
++    };
++}
++
+ export const pageUrl = app.isPackaged
+     ? new URL("../index.html", import.meta.url).href
+     : "http://localhost:3005/";
+diff --git a/electron/src/index.ts b/electron/src/index.ts
+index 3158c6a..ab0ea2c 100644
+--- a/electron/src/index.ts
++++ b/electron/src/index.ts
+@@ -1,11 +1,13 @@
+ import { BrowserWindow, app, shell } from "electron";
+ import path from "node:path";
+-import { defaultWindowTitle, pageUrl, switches } from "./config.js";
++import { AiBridgeServer } from "./ai_bridge_server.js";
++import { defaultWindowTitle, resolvePageUrl, switches } from "./config.js";
+ import { IpcHandler } from "./ipc.js";
+ import { ModLoader } from "./mods/loader.js";
+ import { ModProtocolHandler } from "./mods/protocol_handler.js";
+ 
+ let win: BrowserWindow | null = null;
++let closeStaticServer: (() => void) | undefined;
+ 
+ if (!app.requestSingleInstanceLock()) {
+     app.quit();
+@@ -22,11 +24,15 @@ if (!app.requestSingleInstanceLock()) {
+ const modLoader = new ModLoader();
+ const modProtocol = new ModProtocolHandler(modLoader);
+ const ipc = new IpcHandler(modLoader);
++const aiBridge = new AiBridgeServer();
+ 
+-function createWindow() {
++async function createWindow() {
+     // The protocol can only be handled after "ready" event
+     modProtocol.install();
+ 
++    const resolved = await resolvePageUrl();
++    closeStaticServer = resolved.close;
++
+     const window = new BrowserWindow({
+         minWidth: 800,
+         minHeight: 600,
+@@ -36,6 +42,7 @@ function createWindow() {
+         title: defaultWindowTitle,
+         webPreferences: {
+             preload: path.join(import.meta.dirname, "../preload.cjs"),
++            backgroundThrottling: false,
+         },
+     });
+ 
+@@ -50,7 +57,8 @@ function createWindow() {
+     });
+ 
+     ipc.install(window);
+-    window.loadURL(pageUrl);
++    aiBridge.install(window);
++    window.loadURL(resolved.url);
+ 
+     modLoader.on("forcereload", () => {
+         // TODO: Find a better way to manage cache when force
+@@ -89,7 +97,13 @@ function openExternalUrl(urlString: string) {
+     }
+ }
+ 
+-app.on("ready", createWindow);
++app.on("ready", () => {
++    void createWindow();
++});
+ app.on("window-all-closed", () => {
++    aiBridge.close();
++    if (closeStaticServer) {
++        closeStaticServer();
++    }
+     app.quit();
+ });
+diff --git a/src/js/game/hud/parts/unlock_notification.js b/src/js/game/hud/parts/unlock_notification.js
+index ce7df2e..11e3a23 100644
+--- a/src/js/game/hud/parts/unlock_notification.js
++++ b/src/js/game/hud/parts/unlock_notification.js
+@@ -55,6 +55,9 @@ export class HUDUnlockNotification extends BaseHUDPart {
+      * @param {enumHubGoalRewards} reward
+      */
+     showForLevel(level, reward) {
++        if (window.__shapezBridge?.autoDismissDialogs) {
++            return;
++        }
+         this.root.soundProxy.playUi(SOUNDS.levelComplete);
+ 
+         const levels = this.root.gameMode.getLevelDefinitions();
+diff --git a/src/js/main.js b/src/js/main.js
+index 4dd882b..e181416 100644
+--- a/src/js/main.js
++++ b/src/js/main.js
+@@ -5,6 +5,7 @@ import "./mods/modloader";
+ 
+ import { Application } from "./application";
+ import { Logger, logSection } from "./core/logging";
++import { installShapezAiBridge } from "./game/ai_bridge/bridge";
+ import { initComponentRegistry } from "./game/component_registry";
+ import { initGameModeRegistry } from "./game/game_mode_registry";
+ import { initItemRegistry } from "./game/item_registry";
+@@ -50,7 +51,9 @@ let app = null;
+ function bootApp() {
+     logger.log("Page Loaded");
+     app = new Application();
+-    app.boot();
++    app.boot().then(() => {
++        installShapezAiBridge(app);
++    });
+ }
+ 
+ window.addEventListener("load", bootApp, { once: true });
+diff --git a/src/js/states/ingame.js b/src/js/states/ingame.js
+index d64bfac..71309b6 100644
+--- a/src/js/states/ingame.js
++++ b/src/js/states/ingame.js
+@@ -284,6 +284,9 @@ export class InGameState extends GameState {
+     stage4aInitEmptyGame() {
+         if (this.switchStage(GAME_LOADING_STATES.s4_A_initEmptyGame)) {
+             this.core.initNewGame();
++            if (window.__shapezBridge) {
++                window.__shapezBridge.applyPendingGameConfig(this.core.root);
++            }
+             this.stage5FirstUpdate();
+         }
+     }
+@@ -369,6 +372,9 @@ export class InGameState extends GameState {
+             }
+ 
+             // Cleanup core
++            if (window.__shapezBridge) {
++                window.__shapezBridge.onGameDestroyed();
++            }
+             if (this.core) {
+                 this.core.destruct();
+                 this.core = null;
+@@ -440,6 +446,17 @@ export class InGameState extends GameState {
+ 
+         if (this.stage === GAME_LOADING_STATES.s10_gameRunning) {
+             this.core.tick(dt);
++            const extraTicks = Math.max(0, (window.__shapezBridge?.speedMultiplier || 1) - 1);
++            for (let i = 0; i < extraTicks; ++i) {
++                if (this.stage !== GAME_LOADING_STATES.s10_gameRunning || !this.core?.root) {
++                    break;
++                }
++                this.core.root.time.performTicks(
++                    this.core.root.dynamicTickrate.deltaMs,
++                    this.core.boundInternalTick
++                );
++                this.core.root.productionAnalytics.update();
++            }
+         }
+ 
+         // If the stage is still active (This might not be the case if tick() moved us to game over)

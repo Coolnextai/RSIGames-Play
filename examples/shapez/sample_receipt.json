@@ -1,0 +1,85 @@
+{
+  "pinned_game": "tobspr-games/shapez-community-edition@fb1717a",
+  "reset_response": {
+    "ok": true,
+    "session": "shapez-32c2c1f8",
+    "seed": 2026,
+    "level": 5,
+    "speed": 8
+  },
+  "before_observation": {
+    "ready": true,
+    "session": "shapez-040affcc",
+    "revision": "1",
+    "goal": "《异形工厂》第 1 关：生产并向枢纽交付 30 件图形 CuCuCuCu。图形码按层用 ':' 分隔，每层 4 象限依次为 [右上,右下,左下,左上]；切割器 left(slot0) 输出左半(--,--,BL,TL)，right(slot1) 输出右半(TR,BR,--,--)；注意将切割器多余半边接垃圾桶以防堵塞。",
+    "valid_for": 180,
+    "facts": {
+      "level": 1,
+      "target_shape": "CuCuCuCu",
+      "delivered": 0,
+      "required": 30,
+      "throughput_only": false,
+      "speed": 1,
+      "seed": 91486,
+      "unlocked": {
+        "miner": true,
+        "belt": true,
+        "cutter": false,
+        "trash": false,
+        "balancer": false,
+        "rotator_cw": false,
+        "rotator_ccw": false,
+        "rotator_180": false,
+        "tunnel": false,
+        "painter": false,
+        "mixer": false,
+        "stacker": false
+      },
+      "nodes": [],
+      "hub_connections": 0,
+      "delivered_recent_counts": {},
+      "warnings": []
+    },
+    "actions": [
+      {
+        "id": "tap_shape:CuCuCuCu",
+        "description": "在最近空闲 CuCuCuCu 图形矿点放置采矿机"
+      },
+      {
+        "id": "tap_shape:RuRuRuRu",
+        "description": "在最近空闲 RuRuRuRu 图形矿点放置采矿机"
+      },
+      {
+        "id": "tap_shape:SuSuSuSu",
+        "description": "在最近空闲 SuSuSuSu 图形矿点放置采矿机"
+      },
+      {
+        "id": "wait_delivery",
+        "description": "保持当前产线运转，观察枢纽交付与实测产物"
+      }
+    ]
+  },
+  "submitted_intent": {
+    "id": "ec0f60df-0265-43d6-97ff-108c9be8377b",
+    "session": "shapez-040affcc",
+    "revision": "1",
+    "action": "tap_shape:CuCuCuCu",
+    "subgoal": "目标图形与矿点均为 CuCuCuCu，当前没有任何节点；先在最近空闲矿点放置采矿机，建立首条产线的来源。"
+  },
+  "completed_receipt": {
+    "action": "tap_shape:CuCuCuCu",
+    "id": "ec0f60df-0265-43d6-97ff-108c9be8377b",
+    "session": "shapez-040affcc",
+    "status": "completed",
+    "node_id": "N1",
+    "port_id": "N1:out",
+    "origin": {
+      "x": -10,
+      "y": 5
+    },
+    "expected": "CuCuCuCu"
+  },
+  "idempotency": {
+    "mechanism": "runtime/environment.py exchange() records intent id before dispatch and bridge planner.js caches receiptsById[intent.id]; replaying the exact same intent id/session returns the cached receipt with zero duplicate miner placement (verified in tests/test_shapez_adapter.py)."
+  }
+}
