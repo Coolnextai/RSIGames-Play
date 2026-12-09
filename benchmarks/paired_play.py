@@ -15,6 +15,25 @@ from minigrid.wrappers import FullyObsWrapper
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from learning.lavagap import GAME, PROJECT, TRAIN_SEED, VERSION
 from environment import adapter_for, write_json
+from worker_process import WORKER_GROUP, stop_worker
+
+# The worker and its model and observation processes share a group so they can be stopped together.
+NEW_PROCESS_GROUP = WORKER_GROUP if os.name == "nt" else {"start_new_session": True}
+
+
+def stop_process_group(proc):
+    if os.name == "nt":
+        stop_worker(proc, timeout=5)
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
 
 
 def outcome(episode):
@@ -53,7 +72,7 @@ def play(adapter, directory, seed, arm, args):
     env = dict(os.environ, GAMEAGENT_ROOT=str(state), GAMEAGENT_HOME=str(directory / "runtime"))
     with (directory / "worker.log").open("w") as log:
         proc = subprocess.Popen([sys.executable, str(PROJECT / "run.py"), "--adapter", "doorworld"],
-                                env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                                env=env, stdout=log, stderr=subprocess.STDOUT, **NEW_PROCESS_GROUP)
         try:
             deadline = time.monotonic() + args.seconds
             while not outcome(json.loads(episode_path.read_text())):
@@ -64,15 +83,7 @@ def play(adapter, directory, seed, arm, args):
                 time.sleep(.2)
         finally:
             # Stop the worker and its model/observation processes even on Ctrl+C.
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
+            stop_process_group(proc)
     episode, game, _ = adapter.restore(state)
     game.close()
     return dict(seed=seed, arm=arm, outcome=outcome(episode), steps=len(episode["steps"]))

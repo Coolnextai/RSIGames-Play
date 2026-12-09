@@ -17,6 +17,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJECT), str(PROJECT / "runtime")]
 
 from environment import adapter_for, dispatch, inside, write_json
+from worker_process import WORKER_GROUP, stop_worker
 from learning.evidence import read_trace
 from learning.review import measured_experience, review_episode
 
@@ -79,7 +80,7 @@ def create_campaign(campaign, start):
     status_path = campaign / "baseline-runtime/status.json"
     with (campaign / "baseline.log").open("w", encoding="utf-8") as log, subprocess.Popen(
             [sys.executable, "-B", "run.py", "--adapter", "sandbox"], cwd=PROJECT, env=env,
-            stdout=log, stderr=subprocess.STDOUT) as worker:
+            stdout=log, stderr=subprocess.STDOUT, **WORKER_GROUP) as worker:
         try:
             while worker.poll() is None:
                 if status_path.exists() and read_json(status_path).get("reason") == "goal_completed":
@@ -90,13 +91,7 @@ def create_campaign(campaign, start):
             else:
                 raise RuntimeError(f"GameAgent exited before reaching the goal (code {worker.returncode}).")
         finally:
-            if worker.poll() is None:
-                worker.terminate()
-                try:
-                    worker.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    worker.kill()
-                    worker.wait()
+            stop_worker(worker, timeout=5)
     end = read_json(world / "fixture.json")
     write_json(campaign / "baseline-result.json", {"goal_reached": end["position"] == end["destination"],
                "engine_state": end, "elapsed_seconds": round(time.monotonic() - started, 3)})

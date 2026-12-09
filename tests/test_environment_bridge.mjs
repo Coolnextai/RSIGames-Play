@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { createEnvironmentBridge } from '../runtime/game-tools.mjs';
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
+// The fake worker is a POSIX shell script; Windows cannot start it as the environment interpreter.
+const posixOnly = { skip: process.platform === 'win32' && 'the fake worker is a POSIX shell script' };
 
 function fakeWorker() {
   const root = mkdtempSync(join(tmpdir(), 'gameagent-bridge-'));
@@ -31,7 +32,7 @@ done
   return { root, adapter, starts };
 }
 
-test('tool calls share one warm worker and recover from crashes, hangs and adapter edits', async () => {
+test('tool calls share one warm worker and recover from crashes, hangs and adapter edits', posixOnly, async () => {
   const { root, adapter, starts } = fakeWorker();
   // Allow for cold process startup on macOS while testing the configured timeout.
   const bridge = createEnvironmentBridge({ timeoutMs: 1500, adapterFile: () => adapter });
@@ -69,7 +70,7 @@ test('the worker serves real observations and receipts through environment.py', 
   mkdirSync(join(project, 'local'), { recursive: true });
   const root = mkdtempSync(join(project, 'local', 'bridge-'));
   copyFileSync(join(project, 'state', 'fixture.json'), join(root, 'fixture.json'));
-  const python = execFileSync('sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).trim();
+  const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
   Object.assign(process.env, { GAMEAGENT_ROOT: root, GAMEAGENT_ADAPTER: 'sandbox', GAMEAGENT_PYTHON: python });
   const bridge = createEnvironmentBridge();
   try {

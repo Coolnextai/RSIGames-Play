@@ -49,7 +49,10 @@ export function createEnvironmentBridge({ timeoutMs = 7000, replyLimit = 512_000
   const discard = () => {
     const current = worker;
     worker = null;
-    if (current && current.exitCode === null && current.signalCode === null) current.kill('SIGKILL');
+    if (current && current.exitCode === null && current.signalCode === null) {
+      // Windows can refuse to kill a worker that is already exiting; the exit handler still clears it.
+      try { current.kill('SIGKILL'); } catch {}
+    }
   };
   function start() {
     const child = spawn(process.env.GAMEAGENT_PYTHON, [bridge, '--serve'], {
