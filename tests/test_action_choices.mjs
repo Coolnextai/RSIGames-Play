@@ -172,6 +172,22 @@ done
     assert.equal(JSON.parse(readFileSync(dispatched, 'utf8')).action, east.id);
 
     const observer = tools.get('game_observe');
+    const task = { intent: 'Arrive', expected: 'Position changes', revisit: 'Near target', finish_when: 'At target' };
+    const onFoot = { ...view, actions: [north] };
+    writeFileSync(clock, JSON.stringify({ run_id: 'ad'.repeat(16), observation: onFoot }));
+    writeFileSync(snapshot, JSON.stringify(onFoot));
+    hooks.get('before_agent_start')();
+    const hold = { assessment: 'Still at the start.', hold: true, task };
+    const unbounded = await observer.execute('no-condition', hold);
+    assert.equal(unbounded.details.reason, 'idle_hold_requires_condition');
+    assert.equal(unbounded.details.status, 'rejected');
+    assert.equal(unbounded.details.task, undefined);
+    assert.equal(unbounded.terminate, false);
+    const recheck = await observer.execute('timed-hold', { ...hold, recheck_after_s: 2 });
+    assert.equal(recheck.details.status, 'observing');
+    assert.deepEqual(recheck.details.task, task);
+    assert.equal(recheck.terminate, true);
+
     const waiting = { ...view, goal: 'Continue the drive', pending: { ...pending, goal: 'Continue the drive' },
       ongoing: { requires_action: true }, actions: [{ id: 'review:route' }] };
     const observeHold = { assessment: 'The car is waiting for the next route.', hold: true };
