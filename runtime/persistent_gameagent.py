@@ -292,10 +292,14 @@ class PiSession:
                 fresh = (event.get("result") or {}).get("details") or {}
                 if fresh.get("ready"):
                     basis = (fresh["session"], fresh["revision"])
+                    # A new wait can correct a rejected hold in this round. A plain read cannot.
+                    previous = observation_receipt or {}
+                    wait = (fresh.get("wait_for") or fresh.get("recheck_after_s") or
+                            (fresh.get("task") or {}).get("recheck_after_s"))
                     if fresh.get("status") in ("goal_satisfied", "rejected") or (
-                            fresh.get("status") == "observing" and
-                            (observation_receipt or {}).get("status") not in ("goal_satisfied", "rejected")):
-                        earlier_task = (observation_receipt or {}).get("task")
+                            fresh.get("status") == "observing" and previous.get("status") != "goal_satisfied" and
+                            (previous.get("status") != "rejected" or wait)):
+                        earlier_task = previous.get("task")
                         if fresh["status"] == "observing" and earlier_task and not fresh.get("task"):
                             fresh = {**fresh, "task": earlier_task}
                         observation_receipt = fresh

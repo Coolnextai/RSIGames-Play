@@ -281,7 +281,7 @@ export default function gameTools(pi) {
           observation.situation?.key === initialSituation) {
         if (wait_for && (completed_after || initialParent ||
             !observation.blocked_capabilities?.some(b => b.id === wait_for)))
-          return { ...result({ ...modelView(observation), reason: 'wait_condition_changed' }), terminate: endRead() };
+          return { ...result({ ...modelView(observation), status: 'rejected', reason: 'wait_condition_changed' }), terminate: endRead() };
         const last = observation.last_result;
         const evidence = completed_after === 'latest' ? previous.last_result?.id : completed_after;
         const priorEvidence = Boolean(evidence && evidence === priorGoalResult);
@@ -292,12 +292,12 @@ export default function gameTools(pi) {
           !last.awaiting_effect && (!last.effect_outcome || last.effect_outcome.state === 'completed'));
         const issue = holdIssue({ hold, completed_after, wait_for, recheck_after_s, task });
         const mustAct = issue === 'action_required';
-        const status = confirmed ? 'goal_satisfied' : (completed_after || mustAct) ? 'rejected' : 'observing';
+        const status = confirmed ? 'goal_satisfied' : (completed_after || issue) ? 'rejected' : 'observing';
         return { ...result({ ready: true, status, assessment: assessment.trim(),
           viewer_reply: reply,
           evidence_id: confirmed ? last.id : undefined, wait_for: wait_for || undefined,
           recheck_after_s: confirmed ? undefined : recheck_after_s,
-          task: completed_after || mustAct ? undefined : task,
+          task: status === 'observing' ? task : undefined,
           unmet_conditions: completed_after && unmet.length ? unmet : undefined,
           reason: completed_after && unmet.length ? 'final_state_unmet' : priorEvidence ? 'receipt_predates_goal' : completed_after && !confirmed ? 'completion_evidence_missing' :
             issue,

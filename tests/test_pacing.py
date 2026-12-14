@@ -590,6 +590,23 @@ class PacingTest(unittest.TestCase):
             finally:
                 feed._close_reader()
 
+    def test_rejected_hold_can_be_corrected_by_a_wait_in_the_same_round(self):
+        view = dict(ready=True, session="factory", revision="stable")
+        rejected = dict(view, status="rejected", reason="idle_hold_requires_condition")
+        for change in ({}, {"recheck_after_s": 5}, {"wait_for": "input"}, {"task": {"recheck_after_s": 2}}):
+            with self.subTest(change=change):
+                session = Mock(spec=PiSession)
+                session.send.return_value = "request"
+                follow_up = dict(view, status="observing", **change)
+                session.next_event.side_effect = [
+                    {"type": "response", "id": "request", "success": True, "data": {"disposition": "started"}},
+                    {"type": "tool_execution_end", "toolName": "game_observe", "result": {"details": rejected}},
+                    {"type": "tool_execution_end", "toolName": "game_observe", "result": {"details": follow_up}},
+                    {"type": "agent_settled"},
+                ]
+                receipt, _, _ = PiSession.round(session, view, lambda: False)
+                self.assertEqual(receipt, follow_up if change else rejected)
+
     def test_output_limit_finishes_a_round_without_restarting_the_model_session(self):
         session = Mock(spec=PiSession)
         session.send.return_value = "request"
