@@ -23,7 +23,7 @@ RSIGames-Play 让智能体把上一局的教训带到下一局。学习层从游
 ### 现在有什么
 
 - **可运行的框架**包括游戏运行时、监控面板和离线学习脚本。可以从沙盒、出租车或基于 MiniGrid 的开门环境入手。[快速开始](#快速开始)
-- **马力欧三关盲测**比较 9 个模型学出的冻结规则，统一由 Hydrogen 执行。每模型每关 3 局，共 81 局盲测。[三关榜单](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.md) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
+- **马力欧三关盲测**比较 10 个模型学出的冻结规则，统一由 Hydrogen 执行。每模型每关 3 局，共 90 局盲测。[三关榜单](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.md) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
 - **游戏参考**收录六款商业游戏的实机动图、成功录像，以及候选控制接口。首个计划接入的是《杀戮尖塔 2》。[查看游戏参考](#游戏参考)
 
 ## 快速开始
@@ -87,7 +87,7 @@ $env:DEEPSEEK_API_KEY = '你的密钥'
 <a id="冻结规则后的复测"></a>
 <a id="代表录像与逐局成绩"></a>
 
-查看三关逐局成绩、实机录像和离线复算方法。[三关盲测报告](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.md) · [逐局 CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/runs.csv) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
+查看三关逐局成绩、实机录像和离线复算方法。[三关盲测报告](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.md) · [逐局 CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/runs.csv) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
 
 ## 接入自己的游戏
 
@@ -219,7 +219,7 @@ $env:DEEPSEEK_API_KEY = '你的密钥'
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
 .venv/bin/python -m unittest discover -s tests -v
-查看三关逐局成绩、实机录像和离线复算方法。[三关盲测报告](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.md) · [逐局 CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/runs.csv) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
+查看三关逐局成绩、实机录像和离线复算方法。[三关盲测报告](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.md) · [逐局 CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/runs.csv) · [历史 1-1 整关榜](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.md)
 .venv/bin/python -m unittest discover -s benchmarks/smb1 -v  # 历史短任务题集
 node --test tests/test_*.mjs
 .venv/bin/python benchmarks/replay.py

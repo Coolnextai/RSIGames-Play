@@ -23,7 +23,7 @@ RSIGames-Play lets an agent carry a lesson from one episode into the next. Its l
 ### What’s available now?
 
 - **Runnable framework.** Try the runtime, monitor and offline learning scripts with the sandbox, Taxi or a MiniGrid door-and-key environment. [Quick start](#quick-start)
-- **Mario three-level blind evaluation.** Hydrogen plays with frozen rules from nine learners across three stages and 81 blind runs. [Three-level leaderboard](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.en.md) · [Historical World 1-1 leaderboard](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
+- **Mario three-level blind evaluation.** Hydrogen plays with frozen rules from ten learners across three stages and 90 blind runs. [Three-level leaderboard](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.en.md) · [Historical World 1-1 leaderboard](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
 - **Game references.** Six commercial games have inline previews, recordings of successful runs, and candidate control interfaces. Slay the Spire 2 is the first planned commercial adapter. [Explore the games](#game-references)
 
 ## Quick start
@@ -87,7 +87,7 @@ Slow reasoning models can take 15–40 seconds per round. For them, raise the ti
 <a id="retesting-frozen-rules"></a>
 <a id="replays-and-per-run-scores"></a>
 
-Explore stage scores, recordings and offline verification. [Three-level blind report](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.en.md) · [Per-run CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/runs.csv) · [Historical World 1-1 results](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
+Explore stage scores, recordings and offline verification. [Three-level blind report](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.en.md) · [Per-run CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/runs.csv) · [Historical World 1-1 results](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
 
 ## Build an adapter
 
@@ -219,7 +219,7 @@ Contribute an adapter, calibrate a benchmark scene or propose a game. [Contribut
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
 .venv/bin/python -m unittest discover -s tests -v
-Explore stage scores, recordings and offline verification. [Three-level blind report](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/README.en.md) · [Per-run CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-v3/runs.csv) · [Historical World 1-1 results](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
+Explore stage scores, recordings and offline verification. [Three-level blind report](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.en.md) · [Per-run CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/runs.csv) · [Historical World 1-1 results](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
 .venv/bin/python -m unittest discover -s benchmarks/smb1 -v  # historical short tasks
 node --test tests/test_*.mjs
 .venv/bin/python benchmarks/replay.py
