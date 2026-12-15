@@ -607,6 +607,37 @@ class PacingTest(unittest.TestCase):
                 receipt, _, _ = PiSession.round(session, view, lambda: False)
                 self.assertEqual(receipt, follow_up if change else rejected)
 
+    def test_only_unexecuted_schedules_request_a_correction_after_a_text_reply(self):
+        view = dict(ready=True, session="factory", revision="stable")
+        skipped = dict(type="tool_execution_end", toolName="game_schedule", isError=True, result={"details": {}})
+        failed = dict(skipped, durationMs=0)
+        completed = dict(status="completed", id="placed")
+        acted = dict(skipped, durationMs=1, isError=False, result={"details": completed})
+        unknown = dict(status="unknown", id="unconfirmed")
+        uncertain = dict(acted, result={"details": unknown})
+        watching = dict(view, status="observing", recheck_after_s=5)
+        waited = dict(type="tool_execution_end", toolName="game_observe", result={"details": watching})
+        truncated = dict(type="message_end", message={"role": "assistant", "stopReason": "length"})
+        rejected = dict(status="rejected", reason="schedule_not_executed")
+        for events, expected in [
+            ([skipped], rejected), ([], None), ([failed], None), ([skipped, failed], None),
+            ([failed, skipped], None), ([skipped, acted], completed), ([acted, skipped], completed),
+            ([skipped, uncertain], unknown), ([uncertain, skipped], unknown),
+            ([skipped, waited], watching), ([waited, skipped], watching), ([truncated, skipped], None),
+        ]:
+            with self.subTest(events=events):
+                session = Mock(spec=PiSession)
+                session.send.return_value = "request"
+                session.next_event.side_effect = [
+                    {"type": "response", "id": "request", "success": True, "data": {"disposition": "started"}},
+                    *events,
+                    {"type": "message_end", "message": {"role": "assistant", "stopReason": "stop"}},
+                    {"type": "agent_settled"},
+                ]
+                receipt, _, limited = PiSession.round(session, view, lambda: False)
+                self.assertEqual(receipt, expected)
+                self.assertEqual(limited, truncated in events)
+
     def test_output_limit_finishes_a_round_without_restarting_the_model_session(self):
         session = Mock(spec=PiSession)
         session.send.return_value = "request"
