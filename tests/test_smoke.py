@@ -38,15 +38,15 @@ class Model(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         tool = self.server.tool
-        stale_wait = getattr(self.server, "stale_wait", False) and len(self.server.payloads) == 1
-        if stale_wait:
+        first_observe = getattr(self.server, "first_observe", None) if len(self.server.payloads) == 1 else None
+        if first_observe:
             tool = "game_observe"
         use_tool = tool and not any(m["role"] == "tool" for m in payload["messages"])
         delta = {"role": "assistant", "content": "Observation reviewed."}
         if use_tool:
             args = {"action": self.server.action} if tool == "game_schedule" else {}
-            if stale_wait:
-                args = {"assessment": "Waiting for input.", "wait_for": "input"}
+            if first_observe:
+                args = first_observe
             delta = {"role": "assistant", "tool_calls": [{"index": 0, "type": "function",
                      "id": "mock-call", "function": {"name": tool, "arguments": json.dumps(args)}}]}
         for content, reason in ((delta, None), ({}, "tool_calls" if use_tool else "stop")):
@@ -58,7 +58,8 @@ class Model(BaseHTTPRequestHandler):
 
 
 class Smoke(unittest.TestCase):
-    def run_worker(self, tool=None, alternative=False, continuous=False, fresh=False, model_limits=None, stale_wait=False):
+    def run_worker(self, tool=None, alternative=False, continuous=False, fresh=False, model_limits=None,
+                   first_observe=None, rejection=None):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp) / "project"
             project.mkdir()
@@ -94,7 +95,7 @@ class Smoke(unittest.TestCase):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
             server.payloads = []
             server.tool = tool
-            server.stale_wait = stale_wait
+            server.first_observe = first_observe
             server.action = "light" if alternative else "advance"
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -106,7 +107,7 @@ class Smoke(unittest.TestCase):
             env.pop("GAMEAGENT_MODEL_CONTEXT_WINDOW", None)
             env.pop("GAMEAGENT_MODEL_TIMEOUT_MS", None)
             env.pop("GAMEAGENT_MODEL_MAX_TOKENS", None)
-            if stale_wait:
+            if first_observe:
                 env.pop("GAMEAGENT_INTERVAL", None)
             if model_limits is not None:
                 context_window, timeout_ms, max_tokens = model_limits
@@ -125,9 +126,9 @@ class Smoke(unittest.TestCase):
                         else:
                             self.fail("worker did not reach its observed goal")
                         self.assertEqual(read_json(state / "fixture.json")["position"], 2)
-                        self.assertEqual(len(server.payloads), 3 if stale_wait else 2)
-                        if stale_wait:
-                            self.assertIn("wait_condition_changed", json.dumps(server.payloads[1]["messages"]))
+                        self.assertEqual(len(server.payloads), 3 if first_observe else 2)
+                        if first_observe:
+                            self.assertIn(rejection, json.dumps(server.payloads[1]["messages"]))
                         snapshots = [json.loads(part["text"]) for msg in server.payloads[-1]["messages"]
                                      if isinstance(msg.get("content"), list) for part in msg["content"]
                                      if part.get("text","").startswith('{"游戏快照"')]
@@ -228,7 +229,13 @@ class Smoke(unittest.TestCase):
         self.run_worker("game_schedule", continuous=True)
 
     def test_unavailable_wait_condition_does_not_park_the_worker(self):
-        self.run_worker("game_schedule", continuous=True, stale_wait=True)
+        self.run_worker("game_schedule", continuous=True,
+                        first_observe={"assessment": "Waiting for input.", "wait_for": "input"},
+                        rejection="wait_condition_changed")
+
+    def test_timer_without_an_assessment_does_not_park_the_worker(self):
+        self.run_worker("game_schedule", continuous=True, first_observe={"recheck_after_s": 1},
+                        rejection="assessment_required")
 
     def test_external_directory(self):
         env = dict(os.environ, GAMEAGENT_ROOT="/tmp")
