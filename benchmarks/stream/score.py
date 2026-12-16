@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 import statistics
+import sys
 
 # Initial targets. They are product assumptions to calibrate against real streams, not measurements.
 TARGETS = {
@@ -285,4 +286,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # Like run.py, keep Chinese text and check marks printable on redirected Windows stdout.
+    sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())
