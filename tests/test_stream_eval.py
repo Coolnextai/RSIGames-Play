@@ -1,6 +1,9 @@
 """The stream scorer turns a trace and a ground-truth event log into liveness, viewer and cost metrics."""
+from contextlib import closing
 import json
+import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -26,6 +29,38 @@ def tool_round(at, viewer=None, reply=None, revision="1", status="accepted"):
 
 
 class ScoreTest(unittest.TestCase):
+    def test_score_cli_keeps_utf8_summary_and_exit_status_on_a_legacy_pipe(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trace = root / "flow-trace"
+            trace.mkdir()
+            turn = tool_round(5, "m1", "好")
+            with closing(sqlite3.connect(trace / "events.sqlite3")) as db:
+                db.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, run_id, phase, event_at, summary, detail)")
+                for event in turn["events"]:
+                    db.execute("INSERT INTO events VALUES (NULL, ?, ?, ?, ?, ?)",
+                               (turn["run_id"], event["phase"], event["at"],
+                                json.dumps(event["summary"]), json.dumps(event["detail"])))
+                db.commit()
+
+            # The reply at t=6 meets the latency target only for the later message.
+            for at, exit_code in ((5, 0), (1, 1)):
+                with self.subTest(at=at):
+                    world = [{"type": "session_start", "at": 0},
+                             {"type": "action_start", "at": 1, "id": "a", "action": "cruise"},
+                             {"type": "viewer_message", "at": at, "id": "m1", "text": "走吧"},
+                             {"type": "session_end", "at": 10}]
+                    (root / "world-events.jsonl").write_text(
+                        "".join(json.dumps(row) + "\n" for row in world), encoding="utf-8")
+                    out = root / f"report-{at}.json"
+                    proc = subprocess.run([sys.executable, score.__file__, "--home", root, "--world", root,
+                                           "--out", out], env=dict(os.environ, PYTHONIOENCODING="cp936"),
+                                          capture_output=True, encoding="utf-8", timeout=10)
+                    self.assertEqual(proc.returncode, exit_code, proc.stderr)
+                    expected = score.score(world, [turn])
+                    self.assertEqual(proc.stdout, score.summary(expected) + "\n")
+                    self.assertEqual(json.loads(out.read_text(encoding="utf-8")), expected)
+
     def test_metrics_from_a_hand_written_session(self):
         world = [
             {"type": "session_start", "at": 0},
