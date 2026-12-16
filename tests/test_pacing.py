@@ -607,7 +607,7 @@ class PacingTest(unittest.TestCase):
                 receipt, _, _ = PiSession.round(session, view, lambda: False)
                 self.assertEqual(receipt, follow_up if change else rejected)
 
-    def test_only_unexecuted_schedules_request_a_correction_after_a_text_reply(self):
+    def test_only_unexecuted_decisions_request_a_correction_after_a_text_reply(self):
         view = dict(ready=True, session="factory", revision="stable")
         skipped = dict(type="tool_execution_end", toolName="game_schedule", isError=True, result={"details": {}})
         failed = dict(skipped, durationMs=0)
@@ -619,11 +619,22 @@ class PacingTest(unittest.TestCase):
         waited = dict(type="tool_execution_end", toolName="game_observe", result={"details": watching})
         truncated = dict(type="message_end", message={"role": "assistant", "stopReason": "length"})
         rejected = dict(status="rejected", reason="schedule_not_executed")
+        missed = dict(skipped, toolName="game_observe")
+        observe_failed = dict(missed, durationMs=0)
+        reading = dict(waited, result={"details": view})
+        starting = dict(type="tool_execution_start", toolName="game_schedule")
+        no_observation = dict(status="rejected", reason="observation_not_executed")
         for events, expected in [
             ([skipped], rejected), ([], None), ([failed], None), ([skipped, failed], None),
             ([failed, skipped], None), ([skipped, acted], completed), ([acted, skipped], completed),
             ([skipped, uncertain], unknown), ([uncertain, skipped], unknown),
             ([skipped, waited], watching), ([waited, skipped], watching), ([truncated, skipped], None),
+            ([missed], no_observation), ([truncated, missed], None), ([missed, starting], None),
+            ([missed, failed], None), ([failed, missed], None), ([missed, observe_failed], None),
+            ([observe_failed, missed], None), ([missed, reading], None), ([reading, missed], None),
+            ([missed, waited], watching), ([waited, missed], watching), ([missed, acted], completed),
+            ([acted, missed], completed), ([missed, uncertain], unknown), ([uncertain, missed], unknown),
+            ([missed, skipped], rejected), ([skipped, missed], rejected),
         ]:
             with self.subTest(events=events):
                 session = Mock(spec=PiSession)

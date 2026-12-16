@@ -38,15 +38,15 @@ class Model(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         tool = self.server.tool
-        first_observe = getattr(self.server, "first_observe", None) if len(self.server.payloads) == 1 else None
-        if first_observe:
-            tool = "game_observe"
+        first_call = getattr(self.server, "first_call", None) if len(self.server.payloads) == 1 else None
+        if first_call:
+            tool = first_call[0]
         use_tool = tool and not any(m["role"] == "tool" for m in payload["messages"])
         delta = {"role": "assistant", "content": "Observation reviewed."}
         if use_tool:
             args = {"action": self.server.action} if tool == "game_schedule" else {}
-            if first_observe:
-                args = first_observe
+            if first_call:
+                args = first_call[1]
             delta = {"role": "assistant", "tool_calls": [{"index": 0, "type": "function",
                      "id": "mock-call", "function": {"name": tool, "arguments": json.dumps(args)}}]}
         for content, reason in ((delta, None), ({}, "tool_calls" if use_tool else "stop")):
@@ -59,7 +59,7 @@ class Model(BaseHTTPRequestHandler):
 
 class Smoke(unittest.TestCase):
     def run_worker(self, tool=None, alternative=False, continuous=False, fresh=False, model_limits=None,
-                   first_observe=None, rejection=None):
+                   first_observe=None, rejection=None, invalid_call=None):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp) / "project"
             project.mkdir()
@@ -95,7 +95,7 @@ class Smoke(unittest.TestCase):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
             server.payloads = []
             server.tool = tool
-            server.first_observe = first_observe
+            server.first_call = ("game_observe", first_observe) if first_observe else invalid_call
             server.action = "light" if alternative else "advance"
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -107,7 +107,7 @@ class Smoke(unittest.TestCase):
             env.pop("GAMEAGENT_MODEL_CONTEXT_WINDOW", None)
             env.pop("GAMEAGENT_MODEL_TIMEOUT_MS", None)
             env.pop("GAMEAGENT_MODEL_MAX_TOKENS", None)
-            if first_observe:
+            if server.first_call:
                 env.pop("GAMEAGENT_INTERVAL", None)
             if model_limits is not None:
                 context_window, timeout_ms, max_tokens = model_limits
@@ -126,9 +126,14 @@ class Smoke(unittest.TestCase):
                         else:
                             self.fail("worker did not reach its observed goal")
                         self.assertEqual(read_json(state / "fixture.json")["position"], 2)
-                        self.assertEqual(len(server.payloads), 3 if first_observe else 2)
-                        if first_observe:
-                            self.assertIn(rejection, json.dumps(server.payloads[1]["messages"]))
+                        expected = 3 if server.first_call else 2
+                        if invalid_call:
+                            # Pi reports validation to the model before its text-only reply settles this round.
+                            expected += 1
+                            self.assertTrue(any(m["role"] == "tool" for m in server.payloads[1]["messages"]))
+                        self.assertEqual(len(server.payloads), expected)
+                        if server.first_call:
+                            self.assertIn(rejection, json.dumps(server.payloads[-2]["messages"]))
                         snapshots = [json.loads(part["text"]) for msg in server.payloads[-1]["messages"]
                                      if isinstance(msg.get("content"), list) for part in msg["content"]
                                      if part.get("text","").startswith('{"游戏快照"')]
@@ -236,6 +241,14 @@ class Smoke(unittest.TestCase):
     def test_timer_without_an_assessment_does_not_park_the_worker(self):
         self.run_worker("game_schedule", continuous=True, first_observe={"recheck_after_s": 1},
                         rejection="assessment_required")
+
+    def test_schedule_rejected_by_pi_before_execution_does_not_park_the_worker(self):
+        self.run_worker("game_schedule", continuous=True, invalid_call=("game_schedule", {"choice": 0}),
+                        rejection="schedule_not_executed")
+
+    def test_timer_rejected_by_pi_before_execution_does_not_park_the_worker(self):
+        self.run_worker("game_schedule", continuous=True, invalid_call=("game_observe", {"assessment": "Wait.", "recheck_after_s": 0}),
+                        rejection="observation_not_executed")
 
     def test_external_directory(self):
         env = dict(os.environ, GAMEAGENT_ROOT="/tmp")
