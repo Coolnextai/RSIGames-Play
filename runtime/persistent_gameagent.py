@@ -261,6 +261,7 @@ class PiSession:
         acknowledged = settled = False
         truncated = False
         action_receipt = observation_receipt = None
+        schedule_skipped = schedule_attempted = False
         abort_id = None
         abort_ack = committing = False
         while not (acknowledged and settled and (not abort_id or abort_ack)):
@@ -284,6 +285,11 @@ class PiSession:
                 acknowledged = True
             elif kind == "tool_execution_end" and event.get("toolName") == "game_schedule":
                 candidate = (event.get("result") or {}).get("details")
+                # Pi omits durationMs when validation stops a call before execute(). Even 0 ms means it ran.
+                if event.get("isError") is True and "durationMs" not in event and not candidate:
+                    schedule_skipped = True
+                else:
+                    schedule_attempted = True
                 if candidate and candidate.get("reason") != "action_already_submitted":
                     if action_receipt is None or candidate.get("status") != "rejected":
                         action_receipt = candidate
@@ -319,7 +325,10 @@ class PiSession:
             for key in ("task", "viewer_reply"):
                 if not action_receipt.get(key) and (observation_receipt or {}).get(key):
                     action_receipt[key] = observation_receipt[key]
-        return action_receipt or observation_receipt, basis, truncated
+        receipt = action_receipt or observation_receipt
+        if receipt is None and schedule_skipped and not schedule_attempted and not truncated:
+            receipt = {"status": "rejected", "reason": "schedule_not_executed"}
+        return receipt, basis, truncated
 
     def close(self):
         try:
