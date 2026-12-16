@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Derived from shapez Community Edition (GPL-3.0). See examples/shapez/LICENSE.GPL-3.0.txt.
 import { globalConfig } from "../../core/config";
 import { gMetaBuildingRegistry } from "../../core/global_registries";
 import { enumAngleToDirection, enumDirection, enumDirectionToAngle, enumDirectionToVector, enumInvertedDirections, Vector } from "../../core/vector";

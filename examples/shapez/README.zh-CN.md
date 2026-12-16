@@ -9,7 +9,7 @@
 - **上游游戏仓库**：[`tobspr-games/shapez-community-edition`](https://github.com/tobspr-games/shapez-community-edition)
 - **固定版本提交**：`fb1717a`（Electron 桌面端）
 - **运行平台**：跨平台 Electron + Node.js（支持 Windows / macOS / Linux）；已在 Windows 11 原生环境（Python 3.12 + Node 24）完整实测通过
-- **开源许可隔离**：`shapez-community-edition` 采用 **GPL-3.0** 协议，因此游戏内桥接源码存放在 `examples/shapez/bridge/` 与 `examples/shapez/patches/` 中，与 Apache-2.0 的 `RSIGames-Play` 运行时分开，通过 `prepare.py` 注入到本地的游戏仓库副本中。
+- **许可**：`shapez-community-edition` 采用 **GPL-3.0** 协议。`examples/shapez/bridge/` 下的桥接源码和 `examples/shapez/patches/` 下的补丁引用或修改了 shapez 代码，因此以 **GPL-3.0-only** 发布（[许可全文](LICENSE.GPL-3.0.txt)），文件带有 SPDX 头，不适用仓库的 Apache-2.0 许可。`prepare.py` 会把它们注入到本地的游戏仓库副本中。适配器 `adapters/shapez.py`、`prepare.py`、`solver.py` 及本目录其他文件只通过 HTTP 或 Git 与游戏交互，仍为 Apache-2.0。
 
 ## 控制层设计（端口 DAG + A* 自动布线）
 
