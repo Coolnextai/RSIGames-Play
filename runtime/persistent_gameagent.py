@@ -261,7 +261,7 @@ class PiSession:
         acknowledged = settled = False
         truncated = False
         action_receipt = observation_receipt = None
-        schedule_skipped = schedule_attempted = False
+        skipped, attempted = set(), set()
         abort_id = None
         abort_ack = committing = False
         while not (acknowledged and settled and (not abort_id or abort_ack)):
@@ -283,19 +283,21 @@ class PiSession:
                 if not event.get("success") or event.get("data", {}).get("disposition") != "started":
                     raise RuntimeError(event.get("error", "模型轮次未启动"))
                 acknowledged = True
-            elif kind == "tool_execution_end" and event.get("toolName") == "game_schedule":
-                candidate = (event.get("result") or {}).get("details")
+            elif kind == "tool_execution_end" and event.get("toolName") in ("game_schedule", "game_observe"):
+                tool = event["toolName"]
+                details = (event.get("result") or {}).get("details") or {}
                 # Pi omits durationMs when validation stops a call before execute(). Even 0 ms means it ran.
-                if event.get("isError") is True and "durationMs" not in event and not candidate:
-                    schedule_skipped = True
+                if event.get("isError") is True and "durationMs" not in event and not details:
+                    skipped.add(tool)
                 else:
-                    schedule_attempted = True
-                if candidate and candidate.get("reason") != "action_already_submitted":
-                    if action_receipt is None or candidate.get("status") != "rejected":
-                        action_receipt = candidate
-                committing = bool(action_receipt and action_receipt.get("status") != "rejected")
-            elif kind == "tool_execution_end" and event.get("toolName") == "game_observe":
-                fresh = (event.get("result") or {}).get("details") or {}
+                    attempted.add(tool)
+                if tool == "game_schedule":
+                    if details and details.get("reason") != "action_already_submitted":
+                        if action_receipt is None or details.get("status") != "rejected":
+                            action_receipt = details
+                    committing = bool(action_receipt and action_receipt.get("status") != "rejected")
+                    continue
+                fresh = details
                 if fresh.get("ready"):
                     basis = (fresh["session"], fresh["revision"])
                     # A new wait can correct a rejected hold in this round. A plain read cannot.
@@ -326,8 +328,11 @@ class PiSession:
                 if not action_receipt.get(key) and (observation_receipt or {}).get(key):
                     action_receipt[key] = observation_receipt[key]
         receipt = action_receipt or observation_receipt
-        if receipt is None and schedule_skipped and not schedule_attempted and not truncated:
-            receipt = {"status": "rejected", "reason": "schedule_not_executed"}
+        if receipt is None and not truncated and not committing and "game_schedule" not in attempted:
+            if "game_schedule" in skipped:
+                receipt = {"status": "rejected", "reason": "schedule_not_executed"}
+            elif "game_observe" in skipped and "game_observe" not in attempted:
+                receipt = {"status": "rejected", "reason": "observation_not_executed"}
         return receipt, basis, truncated
 
     def close(self):
