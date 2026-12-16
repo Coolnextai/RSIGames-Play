@@ -9,7 +9,7 @@ This directory packages a reproducible open-source factory-building benchmark en
 - **Upstream game**: [`tobspr-games/shapez-community-edition`](https://github.com/tobspr-games/shapez-community-edition)
 - **Pinned commit**: `fb1717a` (Electron desktop build)
 - **Platforms**: Cross-platform Electron + Node.js (`win32`, `linux`, `darwin`); verified end-to-end on native Windows 11 (Python 3.12 + Node 24)
-- **License note**: `shapez-community-edition` is licensed under **GPL-3.0**, so the game bridge sources in `examples/shapez/bridge/` and `examples/shapez/patches/` stay separate from the Apache-2.0 runtime and are applied onto your local clone of `shapez-community-edition` via `prepare.py`.
+- **License**: `shapez-community-edition` is licensed under **GPL-3.0**. The bridge sources in `examples/shapez/bridge/` and the patch in `examples/shapez/patches/` import or modify shapez code, so they are distributed under **GPL-3.0-only** ([license text](LICENSE.GPL-3.0.txt)) and carry SPDX headers. They are not covered by the repository's Apache-2.0 license. `prepare.py` applies them onto your local clone of `shapez-community-edition`. The adapter `adapters/shapez.py`, `prepare.py`, `solver.py` and the rest of this directory talk to the game only over HTTP or Git and remain under Apache-2.0.
 
 ## Control Layer Architecture
 

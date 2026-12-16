@@ -229,4 +229,4 @@ node --test tests/test_*.mjs
 
 ## 许可与鸣谢
 
-[Apache License 2.0](LICENSE)。[依赖许可](docs/licenses/) · [游戏素材来源](docs/licenses/game-media.md) · 感谢 [@JunyeZzzz](https://github.com/JunyeZzzz) 和 [@belfiore04](https://github.com/belfiore04)。
+[Apache License 2.0](LICENSE)。`examples/shapez/bridge/` 和 `examples/shapez/patches/` 下的 Shapez 桥接代码与补丁除外，以 GPL-3.0-only 发布（[说明](docs/licenses/shapez-ce.md)）。[依赖许可](docs/licenses/) · [游戏素材来源](docs/licenses/game-media.md) · 感谢 [@JunyeZzzz](https://github.com/JunyeZzzz) 和 [@belfiore04](https://github.com/belfiore04)。

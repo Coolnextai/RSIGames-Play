@@ -229,4 +229,4 @@ node --test tests/test_*.mjs
 
 ## License and acknowledgements
 
-[Apache License 2.0](LICENSE). [Dependency licenses](docs/licenses/) · [Game media sources](docs/licenses/game-media.md). Thanks to [@JunyeZzzz](https://github.com/JunyeZzzz) and [@belfiore04](https://github.com/belfiore04).
+[Apache License 2.0](LICENSE), except the Shapez bridge and patch under `examples/shapez/bridge/` and `examples/shapez/patches/`, which are GPL-3.0-only ([notice](docs/licenses/shapez-ce.md)). [Dependency licenses](docs/licenses/) · [Game media sources](docs/licenses/game-media.md). Thanks to [@JunyeZzzz](https://github.com/JunyeZzzz) and [@belfiore04](https://github.com/belfiore04).

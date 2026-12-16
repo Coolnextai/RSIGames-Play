@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Derived from shapez Community Edition (GPL-3.0). See examples/shapez/LICENSE.GPL-3.0.txt.
 import { MOD_SIGNALS } from "../../mods/mod_signals";
 import { GAME_LOADING_STATES } from "../../states/ingame";
 import { AiFactoryPlanner } from "./planner";
