@@ -249,7 +249,7 @@ export default function gameTools(pi) {
   pi.registerTool({
     name: 'game_observe', label: '观察现场', description: '重新读取现场。一次性目标已实际完成时可登记结果，转为持续观察。',
     parameters: Type.Object({ assessment: Type.Optional(Type.String({ minLength: 1, maxLength: 160,
-      description: '简述现场和依据。可以说明选择动作前的判断。' })),
+      description: '简述现场和依据。仅刷新快照时可省略；维持、等待、定时复核或登记完成时必填。' })),
       hold: Type.Optional(Type.Boolean({
         description: '维持当前动作或原地观察。任务还在推进且没有动作时，提交下一动作，或填写复核时间和等待条件。' })),
       wait_for: Type.Optional(Type.String({ minLength: 1, maxLength: 80,
@@ -267,18 +267,22 @@ export default function gameTools(pi) {
         completed_after = undefined;
         hold = false;
       }
-      if (!assessment?.trim() && readOnlyBatches > readOnlyLimit && !batchDecides) {
+      // A wait without an assessment cannot be registered. Treating it as a read loses its wake-up.
+      const decision = assessment?.trim() || hold || wait_for || recheck_after_s || task?.recheck_after_s || completed_after;
+      if (!decision && readOnlyBatches > readOnlyLimit && !batchDecides) {
         return { ...result({ status: 'observation_round_finished', reason: finalRead }), terminate: true };
       }
       const previous = observation;
       try { rememberObservation(await exchange(null)); }
       catch (error) { observation = { ready: false, reason: error.message }; }
-      if (assessment?.trim() && observation.ready &&
+      if (decision && observation.ready &&
           observation.pending?.id === initialParent &&
           observation.session === initialSession && observation.goal === initialGoal && observation.goal === previous.goal &&
           observation.goal_id === initialGoalId &&
           observation.viewer_id === initialViewer &&
           observation.situation?.key === initialSituation) {
+        if (!assessment?.trim())
+          return { ...result({ ...modelView(observation), status: 'rejected', reason: 'assessment_required' }), terminate: true };
         if (wait_for && (completed_after || initialParent ||
             !observation.blocked_capabilities?.some(b => b.id === wait_for)))
           return { ...result({ ...modelView(observation), status: 'rejected', reason: 'wait_condition_changed' }), terminate: endRead() };

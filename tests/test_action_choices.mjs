@@ -177,6 +177,16 @@ done
     writeFileSync(clock, JSON.stringify({ run_id: 'ad'.repeat(16), observation: onFoot }));
     writeFileSync(snapshot, JSON.stringify(onFoot));
     hooks.get('before_agent_start')();
+    const read = await observer.execute('plain-read', {});
+    assert.equal(read.details.status, undefined);
+    assert.equal(read.terminate, false);
+    for (const args of [{ recheck_after_s: 1 }, { hold: true, assessment: '  ' }, { wait_for: 'input' },
+      { completed_after: 'latest' }, { task: { ...task, recheck_after_s: 2 } }]) {
+      const missing = await observer.execute('missing-assessment', args);
+      assert.equal(missing.details.status, 'rejected');
+      assert.equal(missing.details.reason, 'assessment_required');
+      assert.equal(missing.details.task, undefined);
+    }
     const hold = { assessment: 'Still at the start.', hold: true, task };
     const unbounded = await observer.execute('no-condition', hold);
     assert.equal(unbounded.details.reason, 'idle_hold_requires_condition');
