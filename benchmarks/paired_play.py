@@ -14,7 +14,7 @@ from minigrid.wrappers import FullyObsWrapper
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from learning.lavagap import GAME, PROJECT, TRAIN_SEED, VERSION
-from environment import adapter_for, write_json
+from environment import adapter_for, read_json, write_json
 from worker_process import WORKER_GROUP, stop_worker
 
 # The worker and its model and observation processes share a group so they can be stopped together.
@@ -75,7 +75,7 @@ def play(adapter, directory, seed, arm, args):
                                 env=env, stdout=log, stderr=subprocess.STDOUT, **NEW_PROCESS_GROUP)
         try:
             deadline = time.monotonic() + args.seconds
-            while not outcome(json.loads(episode_path.read_text())):
+            while not outcome(read_json(episode_path)):
                 if proc.poll() is not None:
                     raise RuntimeError(f"Worker exited before game end; see {log.name}")
                 if time.monotonic() >= deadline:
