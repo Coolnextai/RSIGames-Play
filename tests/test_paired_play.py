@@ -7,8 +7,9 @@ import sys
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 from http.server import ThreadingHTTPServer
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_smoke import Model
 
@@ -26,6 +27,55 @@ class PairedPlay(unittest.TestCase):
         for reward, expected in [(0, "death"), (1, "win")]:
             step = dict(terminated=True, truncated=False, reward=reward)
             self.assertEqual(paired_play.outcome(dict(steps=[step], limit=1)), expected)
+
+    def test_polling_reads_utf8_and_retries_windows_sharing_conflicts(self):
+        read_text = Path.read_text
+        read_bytes = Path.read_bytes
+        args = SimpleNamespace(steps=1, seconds=10)
+        from environment import read_json, write_json
+
+        for sharing_conflict in (False, True):
+            with self.subTest(sharing_conflict=sharing_conflict), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                journal = directory / "state" / "episode.json"
+                failures = []
+
+                def receive_action(*command_args, **kwargs):
+                    episode = json.loads(read_bytes(journal))
+                    episode["steps"] = [dict(terminated=True, truncated=False, reward=1,
+                                             saved_subgoal="穿过熔岩区")]
+                    write_json(journal, episode)
+                    return Mock()
+
+                def legacy_text(path, *args, **kwargs):
+                    if path == journal:
+                        if sharing_conflict:
+                            raise PermissionError("fixture sharing conflict")
+                        return read_text(path, encoding="ascii")
+                    return read_text(path, *args, **kwargs)
+
+                def shared_bytes(path):
+                    if path == journal and sharing_conflict and not failures:
+                        failures.append(path)
+                        raise PermissionError("fixture sharing conflict")
+                    return read_bytes(path)
+
+                adapter = Mock()
+                game = Mock()
+                adapter.restore.side_effect = lambda state: (read_json(state / journal.name), game, None)
+                windows_os = Mock(wraps=os)
+                windows_os.name = "nt"
+                with (patch.object(paired_play.subprocess, "Popen", side_effect=receive_action),
+                      patch.object(paired_play, "stop_process_group") as stop,
+                      patch.object(Path, "read_text", legacy_text),
+                      patch.object(Path, "read_bytes", shared_bytes),
+                      patch("environment.os", windows_os)):
+                    result = paired_play.play(adapter, directory, 1000, "baseline", args)
+
+                self.assertEqual(result, dict(seed=1000, arm="baseline", outcome="win", steps=1))
+                self.assertEqual(len(failures), int(sharing_conflict))
+                stop.assert_called_once()
+                game.close.assert_called_once_with()
 
     def test_live_pair_with_local_model(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
