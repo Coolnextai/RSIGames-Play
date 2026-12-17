@@ -29,6 +29,17 @@ def tool_round(at, viewer=None, reply=None, revision="1", status="accepted"):
 
 
 class ScoreTest(unittest.TestCase):
+    def test_read_world_preserves_unicode_line_separators_in_json_strings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "world-events.jsonl"
+            events = [{"type": "viewer_message", "text": "走" + sep + "吧"}
+                      for sep in ("\u0085", "\u2028", "\u2029", "\n", " ")]
+            for eol in ("\n", "\r\n"):
+                with self.subTest(eol=repr(eol)):
+                    records = eol.join(json.dumps(row, ensure_ascii=False) for row in events)
+                    path.write_bytes((records + eol).encode("utf-8"))
+                    self.assertEqual(score.read_world(path), events)
+
     def test_score_cli_keeps_utf8_summary_and_exit_status_on_a_legacy_pipe(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -48,10 +59,10 @@ class ScoreTest(unittest.TestCase):
                 with self.subTest(at=at):
                     world = [{"type": "session_start", "at": 0},
                              {"type": "action_start", "at": 1, "id": "a", "action": "cruise"},
-                             {"type": "viewer_message", "at": at, "id": "m1", "text": "走吧"},
+                             {"type": "viewer_message", "at": at, "id": "m1", "text": "走\u2028吧"},
                              {"type": "session_end", "at": 10}]
                     (root / "world-events.jsonl").write_text(
-                        "".join(json.dumps(row) + "\n" for row in world), encoding="utf-8")
+                        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in world), encoding="utf-8")
                     out = root / f"report-{at}.json"
                     proc = subprocess.run([sys.executable, score.__file__, "--home", root, "--world", root,
                                            "--out", out], env=dict(os.environ, PYTHONIOENCODING="cp936"),
