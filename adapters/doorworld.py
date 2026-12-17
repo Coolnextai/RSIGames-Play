@@ -67,11 +67,18 @@ def view(obs, env, *, include_objects=False):
 def restore(root):
     run = json.loads((root/"episode.json").read_text(encoding="utf-8"))
     env = FullyObsWrapper(gym.make(run["game"]))
-    obs,_ = env.reset(seed=run["seed"])
-    for item in run["steps"]:
-        obs,reward,term,trunc,_ = env.step(env.unwrapped.actions[item["action"]])
-        assert (view(obs,env),float(reward),term,trunc) == (item["after"],item["reward"],item["terminated"],item["truncated"])
-    return run,env,obs
+    try:
+        obs, _ = env.reset(seed=run["seed"])
+        for index, item in enumerate(run["steps"], start=1):
+            obs, reward, term, trunc, _ = env.step(env.unwrapped.actions[item["action"]])
+            actual = (view(obs, env), float(reward), term, trunc)
+            expected = (item["after"], item["reward"], item["terminated"], item["truncated"])
+            if actual != expected:
+                raise ValueError(f"DoorWorld native replay diverged at step {index}")
+        return run, env, obs
+    except BaseException:
+        env.close()
+        raise
 
 
 def terrain_rows(facts, steps):
