@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from environment import adapter_for, exchange, write_json
@@ -182,3 +182,52 @@ class UnlockDoorTest(unittest.TestCase):
         state = exchange(self.adapter, self.root)
         self.assertTrue(state["ready"])
         self.assertFalse(any(a["id"].startswith(self.adapter.UNLOCK_DOOR) for a in state["actions"]))
+
+
+@unittest.skipUnless(find_spec("minigrid"), "MiniGrid example dependencies are optional")
+class DoorWorldReplayTest(unittest.TestCase):
+    def test_rejects_divergent_replay_and_closes_environment_with_or_without_optimization(self):
+        adapter = adapter_for("doorworld")
+        real_wrapper = adapter.FullyObsWrapper
+
+        def tracked_wrapper(env):
+            wrapped = real_wrapper(env)
+            wrapped.close = Mock(wraps=wrapped.close)
+            opened.append(wrapped)
+            return wrapped
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            episode = root / "episode.json"
+            write_json(episode, dict(name="replay", game="MiniGrid-DoorKey-5x5-v0",
+                                     seed=0, limit=20, routes=False, steps=[]))
+            observation = exchange(adapter, root)
+            receipt = exchange(adapter, root, request(observation, "right", "first-turn"))
+            self.assertEqual(receipt["status"], "completed")
+            matching = json.loads(episode.read_text(encoding="utf-8"))
+            self.assertEqual(len(matching["steps"]), 1)
+            divergent = {**matching, "seed": 7}
+
+            source = Path(adapter.__file__)
+            for optimize in (0, 1):
+                with self.subTest(optimize=optimize):
+                    opened = []
+                    binding = {"__file__": str(source), "__name__": adapter.__name__}
+                    exec(compile(source.read_text(encoding="utf-8"), str(source), "exec",
+                                 optimize=optimize), binding)
+                    binding["FullyObsWrapper"] = tracked_wrapper
+                    try:
+                        write_json(episode, matching)
+                        _, env, obs = binding["restore"](root)
+                        self.assertEqual(adapter.view(obs, env), matching["steps"][0]["after"])
+                        env.close.assert_not_called()
+                        env.close()
+
+                        write_json(episode, divergent)
+                        with self.assertRaisesRegex(ValueError, "replay diverged at step 1"):
+                            binding["restore"](root)
+                        opened[-1].close.assert_called_once_with()
+                    finally:
+                        for env in opened:
+                            if not env.close.called:
+                                env.close()
