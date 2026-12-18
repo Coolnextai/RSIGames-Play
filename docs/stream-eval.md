@@ -22,6 +22,8 @@ python3 benchmarks/stream/run.py benchmarks/stream/scenarios/baseline.json
 python3 benchmarks/stream/score.py --home data --world <状态目录> --out report.json
 ```
 
+独立评分命令返回 0 表示通用指标均达标；传入 `--scenario <场景文件>` 时，场景预期也必须全部通过。任一检查失败时返回 1，仍会输出摘要并按 `--out` 写入完整报告。
+
 ## 事件日志约定
 
 适配器在状态目录追加写 `world-events.jsonl`，每行一个事件，`at` 是 Unix 秒。真实的 GTA5 适配器写同样的事件，评分就能直接读真实直播。

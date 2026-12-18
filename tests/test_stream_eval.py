@@ -95,6 +95,47 @@ class ScoreTest(unittest.TestCase):
         self.assertFalse(report["targets"]["unsupported_claims"]["passed"])
 
 
+    def test_score_cli_checks_explicit_scenario_expectations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trace = root / "flow-trace"
+            trace.mkdir()
+            turn = tool_round(5, "m1", "好")
+            with closing(sqlite3.connect(trace / "events.sqlite3")) as db:
+                db.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, run_id, phase, event_at, summary, detail)")
+                db.executemany("INSERT INTO events VALUES (NULL, ?, ?, ?, ?, ?)", [
+                    (turn["run_id"], event["phase"], event["at"],
+                     json.dumps(event["summary"]), json.dumps(event["detail"]))
+                    for event in turn["events"]
+                ])
+                db.commit()
+            world = [{"type": "session_start", "at": 0},
+                     {"type": "action_start", "at": 1, "id": "a", "action": "cruise"},
+                     {"type": "viewer_message", "at": 5, "id": "m1", "text": "走吧"},
+                     {"type": "session_end", "at": 10}]
+            (root / "world-events.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in world), encoding="utf-8")
+            scenario, out = root / "scenario.json", root / "report.json"
+            for limit, exit_code in ((None, 0), (2, 0), (0.5, 1)):
+                with self.subTest(reply_within_s=limit):
+                    args = [sys.executable, score.__file__, "--home", root, "--world", root, "--out", out]
+                    if limit is not None:
+                        scenario.write_text(json.dumps({"chat": [
+                            {"id": "m1", "expect": {"reply_within_s": limit}},
+                        ]}), encoding="utf-8")
+                        args.extend(["--scenario", scenario])
+                    proc = subprocess.run(args, capture_output=True, encoding="utf-8", timeout=10)
+                    report = json.loads(out.read_text(encoding="utf-8"))
+                    self.assertTrue(all(row["passed"] for row in report["targets"].values()))
+                    if limit is None:
+                        self.assertNotIn("expectations", report)
+                    else:
+                        self.assertEqual(report["expectations"]["total"], 1)
+                        self.assertEqual(report["expectations"]["passed"], int(exit_code == 0))
+                    self.assertEqual(proc.stdout, score.summary(report) + "\n")
+                    self.assertEqual(proc.returncode, exit_code, proc.stderr)
+
+
 class CitySimTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
