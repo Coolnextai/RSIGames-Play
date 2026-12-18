@@ -282,7 +282,10 @@ def main():
     if args.out:
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(summary(report))
-    return 0 if all(row["passed"] for row in report["targets"].values()) else 1
+    targets_passed = all(row["passed"] for row in report["targets"].values())
+    expectations = report.get("expectations")
+    scenario_passed = expectations is None or expectations["passed"] == expectations["total"]
+    return 0 if targets_passed and scenario_passed else 1
 
 
 if __name__ == "__main__":
