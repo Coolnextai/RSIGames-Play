@@ -162,5 +162,17 @@ class EndToEndTest(unittest.TestCase):
             self.assertGreater(report["cost"]["model_requests"], 10)
 
 
+    def test_outside_output_is_rejected_before_starting(self):
+        args = ["benchmarks/stream/run.py", "benchmarks/stream/scenarios/ci-short.json",
+                "--mock", "--duration", "0.1"]
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "run"
+            proc = subprocess.run([sys.executable, *args, "--out", str(out)], cwd=PROJECT,
+                                  capture_output=True, encoding="utf-8", timeout=30)
+            self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+            self.assertIn("--out must resolve inside the project directory", proc.stderr)
+            self.assertFalse(out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

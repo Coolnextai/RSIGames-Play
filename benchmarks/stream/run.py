@@ -35,6 +35,10 @@ def main():
     args = parser.parse_args()
     scenario = json.loads(args.scenario.read_text(encoding="utf-8"))
     out = (args.out or PROJECT / "local" / f"stream-{scenario['name']}-{time.strftime('%Y%m%d-%H%M%S')}").resolve()
+    try:
+        relative_out = out.relative_to(PROJECT)
+    except ValueError:
+        parser.error("--out must resolve inside the project directory")
     state, home = out / "state", out / "home"
     state.mkdir(parents=True)
     home.mkdir()
@@ -67,12 +71,12 @@ def main():
     report = score.score(score.read_world(state / "world-events.jsonl"),
                          score.read_trace(home / "flow-trace" / "events.sqlite3"), scenario)
     report["run"] = {"scenario": scenario["name"], "model": "mock" if args.mock else env.get("GAMEAGENT_MODEL", "deepseek-flash"),
-                     "extra_env": args.env, "directory": str(out.relative_to(PROJECT))}
+                     "extra_env": args.env, "directory": str(relative_out)}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     # The summary is Chinese; a Windows pipe would otherwise use a legacy code page.
     sys.stdout.reconfigure(encoding="utf-8")
     print(score.summary(report))
-    print(f"完整报告：{out.relative_to(PROJECT) / 'report.json'}")
+    print(f"完整报告：{relative_out / 'report.json'}")
     return 0
 
 
