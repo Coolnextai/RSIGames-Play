@@ -97,7 +97,7 @@ def score(world_events, rounds, scenario=None, targets=TARGETS):
     first_action = min([s["at"] for s in starts.values()], default=end)
     idle = [g for g in gaps(busy + down, first_action, end)]
     idle_total = sum(b - a for a, b in idle)
-    playable = max(1e-9, span - union_length(down, begin, end))
+    playable = max(1e-9, end - first_action - union_length(down, first_action, end))
 
     messages = [e for e in world_events if e["type"] == "viewer_message"]
     replies = []  # (viewer id, at, text)

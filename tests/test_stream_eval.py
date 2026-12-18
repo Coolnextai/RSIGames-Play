@@ -138,6 +138,42 @@ class CitySimTest(unittest.TestCase):
         self.assertEqual(dead["last_result"]["reason"], "player_died")
 
 
+class StartupIdleTest(unittest.TestCase):
+    def test_identical_play_has_identical_idle_share_with_or_without_startup(self):
+        # The one-second gap [109, 110] is 10% of the same ten-second play period.
+        play = [
+            {"type": "action_start", "at": 100, "id": "a", "action": "cruise"},
+            {"type": "action_end", "at": 109, "id": "a", "action": "cruise", "status": "completed"},
+            {"type": "session_end", "at": 110},
+        ]
+        for start in (0, 100):
+            with self.subTest(start=start):
+                report = score.score([{"type": "session_start", "at": start}, *play], [])
+                self.assertEqual(report["session_s"], 110 - start)
+                self.assertEqual(report["liveness"]["idle_s"], 1)
+                self.assertEqual(report["liveness"]["idle_gap_max_s"], 1)
+                self.assertEqual(report["targets"]["idle_share"], {"value": 0.1, "passed": False})
+
+    def test_only_respawn_time_in_the_play_period_is_excluded(self):
+        # Pre-play downtime [10, 20] does not shorten the play period. After
+        # the first action, [104, 106] is down and one of eight playable seconds is idle.
+        play = [
+            {"type": "session_start", "at": 0},
+            {"type": "game_event", "at": 10, "name": "death"},
+            {"type": "game_event", "at": 20, "name": "respawn"},
+            {"type": "action_start", "at": 100, "id": "a", "action": "cruise"},
+            {"type": "action_end", "at": 104, "id": "a", "action": "cruise", "status": "failed"},
+            {"type": "game_event", "at": 104, "name": "death"},
+            {"type": "game_event", "at": 106, "name": "respawn"},
+            {"type": "action_start", "at": 106, "id": "b", "action": "cruise"},
+            {"type": "action_end", "at": 109, "id": "b", "action": "cruise", "status": "completed"},
+            {"type": "session_end", "at": 110},
+        ]
+        report = score.score(play, [])
+        self.assertEqual(report["liveness"]["idle_s"], 1)
+        self.assertEqual(report["liveness"]["idle_share"], 0.125)
+
+
 class EndToEndTest(unittest.TestCase):
     def test_short_scenario_with_the_scripted_model(self):
         # The short CI scenario must pass end to end with the scripted model.
