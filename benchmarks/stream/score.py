@@ -41,7 +41,8 @@ def percentile(values, share):
 
 
 def read_world(path):
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    with path.open(encoding="utf-8") as events:
+        return [json.loads(line) for line in events if line.strip()]
 
 
 def read_trace(database):
