@@ -219,7 +219,6 @@ Contribute an adapter, calibrate a benchmark scene or propose a game. [Contribut
 ```sh
 (cd runtime && npm ci --ignore-scripts --no-audit --no-fund)
 .venv/bin/python -m unittest discover -s tests -v
-Explore stage scores, recordings and offline verification. [Three-level blind report](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/README.en.md) · [Per-run CSV](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/smb1-three-stage/runs.csv) · [Historical World 1-1 results](https://github.com/Coolnextai/RSIGames-PlayBench/blob/main/benchmarks/world-1-1/README.en.md)
 .venv/bin/python -m unittest discover -s benchmarks/smb1 -v  # historical short tasks
 node --test tests/test_*.mjs
 .venv/bin/python benchmarks/replay.py
