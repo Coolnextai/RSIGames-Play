@@ -141,6 +141,14 @@ def score_suite(suite, results, baseline=None):
     return report
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"Duplicate JSON object member: {key!r}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", type=Path)
@@ -149,7 +157,7 @@ def main():
     args = parser.parse_args()
     try:
         paths = [args.suite, args.results, *([args.baseline] if args.baseline else [])]
-        documents = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+        documents = [json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object) for path in paths]
         if args.baseline and documents[-1] is None:
             raise ValueError("Expected an object in the baseline results file")
         report = score_suite(*documents)
