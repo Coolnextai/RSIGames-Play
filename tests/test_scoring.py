@@ -1,4 +1,9 @@
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from benchmarks.score import score_suite
 
@@ -79,6 +84,39 @@ class ScoringTest(unittest.TestCase):
         late_success = dict(episode("s1"), elapsed_ms=6001)
         with self.assertRaisesRegex(ValueError, "success exceeds time budget"):
             score_suite(self.suite, results(late_success))
+
+    def test_cli_rejects_duplicate_json_members_before_scoring(self):
+        candidate = results(episode("s1"), episode("s2"), episode("h"))
+        suite_json = json.dumps(self.suite)
+        result_json = json.dumps(candidate)
+        script = Path(__file__).resolve().parents[1] / "benchmarks" / "score.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            suite_path, result_path, base_path = (root / f"{name}.json" for name in ("suite", "result", "base"))
+
+            def run(suite_text, result_text, baseline_text):
+                for path, text in ((suite_path, suite_text), (result_path, result_text), (base_path, baseline_text)):
+                    path.write_text(text, encoding="utf-8")
+                return subprocess.run(
+                    [sys.executable, str(script), str(suite_path), str(result_path), "--baseline", str(base_path)],
+                    capture_output=True, text=True, check=False, timeout=10,
+                )
+
+            valid = run(suite_json, result_json, result_json)
+            self.assertEqual(valid.returncode, 0, valid.stderr)
+            self.assertEqual(json.loads(valid.stdout)["candidate"]["score"], 100)
+            for label, texts, key in (
+                ("suite", (suite_json.replace('"split": "standard"', '"split": "holdout", "split": "standard"', 1), result_json, result_json), "split"),
+                ("failure then success", (suite_json, result_json.replace('"outcome": "success"', '"outcome": "failure", "outcome": "success"', 1), result_json), "outcome"),
+                ("success then failure", (suite_json, result_json.replace('"outcome": "success"', '"outcome": "success", "outcome": "failure"', 1), result_json), "outcome"),
+                ("baseline", (suite_json, result_json, result_json.replace('"configuration": "candidate"', '"configuration": "baseline", "configuration": "candidate"', 1)), "configuration"),
+                ("identical duplicate", (suite_json, result_json.replace('"outcome": "success"', '"outcome": "success", "outcome": "success"', 1), result_json), "outcome"),
+            ):
+                with self.subTest(label=label):
+                    invalid = run(*texts)
+                    self.assertEqual(invalid.returncode, 2)
+                    self.assertEqual(invalid.stdout, "")
+                    self.assertIn(f"Duplicate JSON object member: {key!r}", invalid.stderr)
 
     def test_game_deadline_is_a_verified_failure(self):
         deadline = dict(episode("s1", "time_budget"), elapsed_ms=6000)
